@@ -107,15 +107,42 @@ export async function fetchPublicCatalog(): Promise<PublicCatalog> {
 
   if (!services.length) throw new Error('No services were returned by the SaaS for this shop.');
 
+  const anyBarber: BarberProfile = {
+    id: '',
+    name: 'Any available barber',
+    specialty: 'First available chair',
+    experience: 'Pro',
+  };
+
   return {
     shopName: (servicesRaw as AnyRecord)?.shop && typeof (servicesRaw as AnyRecord).shop === 'object'
       ? String(((servicesRaw as AnyRecord).shop as AnyRecord).name || '') || undefined
       : undefined,
     services,
-    barbers: barbers.length ? barbers : BARBERS,
+    barbers: barbers.length ? barbers : [anyBarber],
     timeSlots: timeSlots.length ? timeSlots : TIME_SLOTS,
     source: 'saas',
   };
+}
+
+export async function fetchSlotAvailability(
+  dateIso: string,
+  barberId: string
+): Promise<{ time: string; available: boolean }[] | null> {
+  if (!saasIntegrationEnabled || !SAAS_SHOP_SLUG || !dateIso) return null;
+  const params = new URLSearchParams({ shop: SAAS_SHOP_SLUG, date: dateIso });
+  if (barberId) params.set('barberId', barberId);
+
+  const data = await fetchJson<AnyRecord>(`/api/public/time-slots?${params.toString()}`);
+  const rows = Array.isArray(data.availability) ? (data.availability as AnyRecord[]) : [];
+  if (!rows.length) return null;
+
+  return rows
+    .map((row) => ({
+      time: String(row.time ?? '').trim(),
+      available: row.available !== false,
+    }))
+    .filter((row) => row.time);
 }
 
 export async function createSaasBooking(
