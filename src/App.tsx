@@ -13,6 +13,7 @@ import {
   saveBookings,
   type BookingRecord,
 } from './utils/bookingUtils';
+import { createSaasBooking } from './services/saasBookingService';
 
 export default function App() {
   const [bookingOpen, setBookingOpen] = useState(false);
@@ -35,8 +36,37 @@ export default function App() {
     handleOpenBooking(service.id);
   };
 
-  const handleCreateBooking = (record: BookingRecord) => {
-    setBookings((prev) => [record, ...prev]);
+  const handleCreateBooking = async (record: BookingRecord): Promise<BookingRecord> => {
+    const remote = await createSaasBooking(
+      {
+        serviceId: record.serviceId,
+        barberId: record.barberId,
+        dateIso: record.dateIso,
+        timeSlot: record.timeSlot,
+        customerName: record.customerName,
+        customerPhone: record.customerPhone,
+        customerEmail: record.customerEmail,
+        notes: record.notes,
+      },
+      {
+        serviceName: record.serviceName,
+        barberName: record.barberName,
+        dateLabel: record.dateLabel,
+        price: record.price,
+        durationMinutes: record.durationMinutes,
+      }
+    );
+
+    // When SaaS is enabled, require a real SaaS booking so the owner sees it.
+    // (createSaasBooking throws on failure and returns null only when disabled.)
+    const finalRecord: BookingRecord = {
+      ...record,
+      id: remote?.id || record.id,
+      referenceCode: remote?.referenceCode || record.referenceCode,
+    };
+
+    setBookings((prev) => [finalRecord, ...prev]);
+    return finalRecord;
   };
 
   const handleCancelBooking = (bookingId: string) => {
