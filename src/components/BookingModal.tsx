@@ -1,0 +1,556 @@
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Calendar, CheckCircle2, Clock, Scissors, Trash2, X } from 'lucide-react';
+import { BARBERS, SERVICES, TIME_SLOTS } from '../data/portfolioData';
+import {
+  createBookingRecord,
+  generateUpcomingDates,
+  getSlotAvailability,
+  validateBookingInput,
+  type BookingRecord,
+} from '../utils/bookingUtils';
+
+interface BookingModalProps {
+  isOpen: boolean;
+  initialServiceId?: string;
+  bookings: BookingRecord[];
+  onCreateBooking: (booking: BookingRecord) => void;
+  onCancelBooking: (bookingId: string) => void;
+  onClose: () => void;
+}
+
+export function BookingModal({
+  isOpen,
+  initialServiceId,
+  bookings,
+  onCreateBooking,
+  onCancelBooking,
+  onClose,
+}: BookingModalProps) {
+  const upcomingDates = useMemo(() => generateUpcomingDates(new Date(), 7), []);
+
+  const [activeTab, setActiveTab] = useState<'book' | 'manage'>('book');
+  const [serviceId, setServiceId] = useState(SERVICES[0].id);
+  const [barberId, setBarberId] = useState(BARBERS[0].id);
+  const [dateIso, setDateIso] = useState(upcomingDates[0]?.iso ?? '');
+  const [timeSlot, setTimeSlot] = useState('');
+  const [customerName, setCustomerName] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [customerEmail, setCustomerEmail] = useState('');
+  const [notes, setNotes] = useState('');
+  const [error, setError] = useState('');
+  const [confirmedBooking, setConfirmedBooking] =
+    useState<BookingRecord | null>(null);
+
+  useEffect(() => {
+    if (initialServiceId && SERVICES.some((s) => s.id === initialServiceId)) {
+      setServiceId(initialServiceId);
+      setActiveTab('book');
+      setConfirmedBooking(null);
+    }
+  }, [initialServiceId]);
+
+  const slotAvailability = useMemo(
+    () => getSlotAvailability(barberId, dateIso, TIME_SLOTS, bookings),
+    [barberId, dateIso, bookings]
+  );
+
+  // Pick first open slot automatically when barber/date changes if current selection is empty or taken
+  useEffect(() => {
+    const currentIsOpen = slotAvailability.some(
+      (s) => s.time === timeSlot && s.available
+    );
+    if (!currentIsOpen) {
+      const firstOpen = slotAvailability.find((s) => s.available);
+      setTimeSlot(firstOpen ? firstOpen.time : '');
+    }
+  }, [slotAvailability, timeSlot]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
+  if (!isOpen) return null;
+
+  const selectedService =
+    SERVICES.find((s) => s.id === serviceId) ?? SERVICES[0];
+  const selectedBarber = BARBERS.find((b) => b.id === barberId) ?? BARBERS[0];
+  const selectedDate =
+    upcomingDates.find((d) => d.iso === dateIso) ?? upcomingDates[0];
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const validationError = validateBookingInput(
+      {
+        serviceId,
+        barberId,
+        dateIso,
+        timeSlot,
+        customerName,
+        customerPhone,
+        customerEmail,
+        notes,
+      },
+      bookings
+    );
+
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
+
+    const record = createBookingRecord(
+      {
+        serviceId,
+        barberId,
+        dateIso,
+        timeSlot,
+        customerName,
+        customerPhone,
+        customerEmail,
+        notes,
+      },
+      selectedService,
+      selectedBarber,
+      selectedDate?.fullLabel ?? dateIso
+    );
+
+    setError('');
+    onCreateBooking(record);
+    setConfirmedBooking(record);
+    setCustomerName('');
+    setCustomerPhone('');
+    setCustomerEmail('');
+    setNotes('');
+  };
+
+  const handleStartAnother = () => {
+    setConfirmedBooking(null);
+    setError('');
+    setActiveTab('book');
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="booking-modal-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 sm:p-6"
+      onClick={onClose}
+    >
+      <div
+        className="relative w-full max-w-2xl rounded-[32px] border border-[#D7E2EA]/25 bg-[#0C0C0C] p-5 sm:p-8 text-[#D7E2EA] max-h-[92vh] overflow-y-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="flex items-start justify-between gap-4 mb-5">
+          <div>
+            <span className="text-xs uppercase tracking-widest text-[#D7E2EA]/60">
+              Crown Barber · Online Reservations
+            </span>
+            <h3
+              id="booking-modal-title"
+              className="text-2xl sm:text-3xl font-bold uppercase tracking-tight mt-1"
+            >
+              Book Your Chair
+            </h3>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close booking dialog"
+            className="w-11 h-11 rounded-full border border-[#D7E2EA]/30 flex items-center justify-center text-[#D7E2EA] hover:bg-[#D7E2EA]/10 transition-colors cursor-pointer shrink-0"
+          >
+            <X className="w-5 h-5" aria-hidden="true" />
+          </button>
+        </div>
+
+        {/* Mode Tabs */}
+        <div
+          role="tablist"
+          aria-label="Booking sections"
+          className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-[#15161A] border border-[#D7E2EA]/15 mb-6"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'book'}
+            onClick={() => setActiveTab('book')}
+            className={`py-2.5 px-4 rounded-xl text-xs sm:text-sm uppercase tracking-wider font-medium transition-colors cursor-pointer whitespace-nowrap ${
+              activeTab === 'book'
+                ? 'bg-[#D7E2EA] text-[#0C0C0C]'
+                : 'text-[#D7E2EA]/75 hover:text-[#D7E2EA]'
+            }`}
+          >
+            Book Appointment
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'manage'}
+            onClick={() => setActiveTab('manage')}
+            className={`py-2.5 px-4 rounded-xl text-xs sm:text-sm uppercase tracking-wider font-medium transition-colors cursor-pointer whitespace-nowrap ${
+              activeTab === 'manage'
+                ? 'bg-[#D7E2EA] text-[#0C0C0C]'
+                : 'text-[#D7E2EA]/75 hover:text-[#D7E2EA]'
+            }`}
+          >
+            My Bookings ({bookings.length})
+          </button>
+        </div>
+
+        {activeTab === 'manage' ? (
+          <div className="flex flex-col gap-3">
+            {bookings.length === 0 ? (
+              <div className="py-10 text-center flex flex-col items-center gap-3 border border-[#D7E2EA]/15 rounded-2xl bg-[#121317]">
+                <Calendar
+                  className="w-8 h-8 text-[#D7E2EA]/50"
+                  aria-hidden="true"
+                />
+                <p className="text-sm text-[#D7E2EA]/70">
+                  You have no upcoming appointments booked yet.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('book')}
+                  className="mt-1 px-6 py-2.5 rounded-full border border-[#D7E2EA] text-xs uppercase tracking-widest font-medium hover:bg-[#D7E2EA] hover:text-[#0C0C0C] transition-colors cursor-pointer"
+                >
+                  Book a Cut
+                </button>
+              </div>
+            ) : (
+              bookings.map((booking) => (
+                <div
+                  key={booking.id}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl border border-[#D7E2EA]/20 bg-[#121317]"
+                >
+                  <div className="flex flex-col gap-1">
+                    <div className="flex items-center gap-2 text-xs uppercase tracking-widest text-[#D7E2EA]/60 tabular-nums">
+                      <span>{booking.referenceCode}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>${booking.price}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{booking.durationMinutes} min</span>
+                    </div>
+                    <h4 className="text-base sm:text-lg font-semibold uppercase tracking-wide">
+                      {booking.serviceName}
+                    </h4>
+                    <p className="text-xs sm:text-sm text-[#D7E2EA]/75">
+                      {booking.barberName} · {booking.dateLabel} at{' '}
+                      {booking.timeSlot}
+                    </p>
+                    <p className="text-xs text-[#D7E2EA]/55">
+                      Guest: {booking.customerName} ({booking.customerPhone})
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => onCancelBooking(booking.id)}
+                    aria-label={`Cancel appointment ${booking.referenceCode}`}
+                    className="inline-flex items-center gap-2 self-start sm:self-center px-4 py-2 rounded-full border border-rose-400/40 text-xs uppercase tracking-widest text-rose-300 hover:bg-rose-500/15 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    Cancel
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        ) : confirmedBooking ? (
+          <div className="py-6 flex flex-col items-center text-center gap-4">
+            <CheckCircle2
+              className="w-12 h-12 text-[#BBCCD7]"
+              aria-hidden="true"
+            />
+            <div className="flex flex-col gap-1">
+              <span className="text-xs uppercase tracking-widest text-[#D7E2EA]/60 tabular-nums">
+                Ref {confirmedBooking.referenceCode}
+              </span>
+              <h4 className="text-xl sm:text-2xl font-semibold uppercase tracking-wide">
+                Appointment Confirmed
+              </h4>
+            </div>
+            <div className="w-full max-w-md rounded-2xl border border-[#D7E2EA]/20 bg-[#121317] p-4 text-left text-sm flex flex-col gap-1.5">
+              <div className="flex justify-between gap-2">
+                <span className="text-[#D7E2EA]/60">Service</span>
+                <span className="font-medium">
+                  {confirmedBooking.serviceName} (${confirmedBooking.price})
+                </span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-[#D7E2EA]/60">Barber</span>
+                <span className="font-medium">
+                  {confirmedBooking.barberName}
+                </span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-[#D7E2EA]/60">When</span>
+                <span className="font-medium tabular-nums">
+                  {confirmedBooking.dateLabel} · {confirmedBooking.timeSlot}
+                </span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-[#D7E2EA]/60">Client</span>
+                <span className="font-medium">
+                  {confirmedBooking.customerName}
+                </span>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-3 mt-2">
+              <button
+                type="button"
+                onClick={() => setActiveTab('manage')}
+                className="px-6 py-2.5 rounded-full border border-[#D7E2EA]/35 text-xs uppercase tracking-widest font-medium hover:bg-[#D7E2EA]/10 transition-colors cursor-pointer"
+              >
+                View My Bookings
+              </button>
+              <button
+                type="button"
+                onClick={handleStartAnother}
+                className="px-6 py-2.5 rounded-full border border-[#D7E2EA] text-xs uppercase tracking-widest font-medium hover:bg-[#D7E2EA] hover:text-[#0C0C0C] transition-colors cursor-pointer"
+              >
+                Book Another
+              </button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
+            {/* Service Select */}
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="booking-service"
+                className="text-xs uppercase tracking-widest text-[#D7E2EA]/70 flex items-center gap-1.5"
+              >
+                <Scissors className="w-3.5 h-3.5" aria-hidden="true" />
+                Select Service
+              </label>
+              <select
+                id="booking-service"
+                value={serviceId}
+                onChange={(e) => setServiceId(e.target.value)}
+                className="w-full rounded-2xl bg-[#15161A] border border-[#D7E2EA]/20 px-4 py-3 text-sm text-[#D7E2EA] focus:outline-none focus:border-[#D7E2EA]"
+              >
+                {SERVICES.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.number} -- {item.name} (${item.price} ·{' '}
+                    {item.durationMinutes} min)
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Barber Selection */}
+            <div className="flex flex-col gap-2">
+              <span className="text-xs uppercase tracking-widest text-[#D7E2EA]/70">
+                Choose Barber
+              </span>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                {BARBERS.map((barber) => {
+                  const isSelected = barber.id === barberId;
+                  return (
+                    <button
+                      key={barber.id}
+                      type="button"
+                      onClick={() => setBarberId(barber.id)}
+                      aria-pressed={isSelected}
+                      className={`text-left p-3 rounded-2xl border transition-colors cursor-pointer ${
+                        isSelected
+                          ? 'border-[#D7E2EA] bg-[#D7E2EA]/10'
+                          : 'border-[#D7E2EA]/20 bg-[#15161A] hover:border-[#D7E2EA]/45'
+                      }`}
+                    >
+                      <div className="text-sm font-semibold uppercase tracking-wide">
+                        {barber.name}
+                      </div>
+                      <div className="text-xs text-[#D7E2EA]/65 mt-0.5">
+                        {barber.specialty} · {barber.experience}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Date Picker */}
+            <div className="flex flex-col gap-2">
+              <span className="text-xs uppercase tracking-widest text-[#D7E2EA]/70 flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
+                Pick a Date
+              </span>
+              <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
+                {upcomingDates.map((d) => {
+                  const isSelected = d.iso === dateIso;
+                  return (
+                    <button
+                      key={d.iso}
+                      type="button"
+                      onClick={() => setDateIso(d.iso)}
+                      aria-pressed={isSelected}
+                      className={`py-2.5 px-2 rounded-2xl border text-center transition-colors cursor-pointer ${
+                        isSelected
+                          ? 'border-[#D7E2EA] bg-[#D7E2EA] text-[#0C0C0C]'
+                          : 'border-[#D7E2EA]/20 bg-[#15161A] text-[#D7E2EA] hover:border-[#D7E2EA]/50'
+                      }`}
+                    >
+                      <div className="text-[11px] uppercase tracking-wider opacity-75">
+                        {d.weekday}
+                      </div>
+                      <div className="text-xs font-semibold mt-0.5 tabular-nums">
+                        {d.dayLabel}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Time Slots */}
+            <div className="flex flex-col gap-2">
+              <span className="text-xs uppercase tracking-widest text-[#D7E2EA]/70 flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                Available Times
+              </span>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {slotAvailability.map(({ time, available }) => {
+                  const isSelected = time === timeSlot;
+                  return (
+                    <button
+                      key={time}
+                      type="button"
+                      disabled={!available}
+                      onClick={() => setTimeSlot(time)}
+                      aria-pressed={isSelected}
+                      className={`py-2.5 px-3 rounded-2xl border text-xs font-medium uppercase tracking-wider tabular-nums transition-colors ${
+                        !available
+                          ? 'border-[#D7E2EA]/10 bg-[#121317] text-[#D7E2EA]/30 line-through cursor-not-allowed'
+                          : isSelected
+                          ? 'border-[#D7E2EA] bg-[#D7E2EA] text-[#0C0C0C] cursor-pointer'
+                          : 'border-[#D7E2EA]/20 bg-[#15161A] text-[#D7E2EA] hover:border-[#D7E2EA]/50 cursor-pointer'
+                      }`}
+                    >
+                      {time}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Client Details */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="booking-name"
+                  className="text-xs uppercase tracking-widest text-[#D7E2EA]/70"
+                >
+                  Full Name
+                </label>
+                <input
+                  id="booking-name"
+                  type="text"
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                  placeholder="Karim Mansour"
+                  className="w-full rounded-2xl bg-[#15161A] border border-[#D7E2EA]/20 px-4 py-3 text-sm text-[#D7E2EA] placeholder:text-[#D7E2EA]/35 focus:outline-none focus:border-[#D7E2EA]"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="booking-phone"
+                  className="text-xs uppercase tracking-widest text-[#D7E2EA]/70"
+                >
+                  Phone Number
+                </label>
+                <input
+                  id="booking-phone"
+                  type="tel"
+                  value={customerPhone}
+                  onChange={(e) => setCustomerPhone(e.target.value)}
+                  placeholder="+1 (555) 234-5678"
+                  className="w-full rounded-2xl bg-[#15161A] border border-[#D7E2EA]/20 px-4 py-3 text-sm text-[#D7E2EA] placeholder:text-[#D7E2EA]/35 focus:outline-none focus:border-[#D7E2EA]"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="booking-email"
+                  className="text-xs uppercase tracking-widest text-[#D7E2EA]/70"
+                >
+                  Email (Optional)
+                </label>
+                <input
+                  id="booking-email"
+                  type="email"
+                  value={customerEmail}
+                  onChange={(e) => setCustomerEmail(e.target.value)}
+                  placeholder="karim@example.com"
+                  className="w-full rounded-2xl bg-[#15161A] border border-[#D7E2EA]/20 px-4 py-3 text-sm text-[#D7E2EA] placeholder:text-[#D7E2EA]/35 focus:outline-none focus:border-[#D7E2EA]"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="booking-notes"
+                  className="text-xs uppercase tracking-widest text-[#D7E2EA]/70"
+                >
+                  Notes (Optional)
+                </label>
+                <input
+                  id="booking-notes"
+                  type="text"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Mid skin fade, textured top"
+                  className="w-full rounded-2xl bg-[#15161A] border border-[#D7E2EA]/20 px-4 py-3 text-sm text-[#D7E2EA] placeholder:text-[#D7E2EA]/35 focus:outline-none focus:border-[#D7E2EA]"
+                />
+              </div>
+            </div>
+
+            {error && (
+              <p role="alert" className="text-sm text-rose-400 font-normal">
+                {error}
+              </p>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#D7E2EA]/15">
+              <div className="text-xs sm:text-sm text-[#D7E2EA]/75 tabular-nums">
+                Total: <strong className="text-[#D7E2EA]">${selectedService.price}</strong> ·{' '}
+                {selectedService.durationMinutes} min
+              </div>
+
+              <div className="flex items-center gap-3 ml-auto">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-6 py-3 rounded-full border border-[#D7E2EA]/25 text-xs uppercase tracking-widest text-[#D7E2EA]/80 hover:bg-[#D7E2EA]/10 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-8 py-3 rounded-full text-xs uppercase tracking-widest font-medium text-white cursor-pointer transition-transform duration-150 hover:scale-[1.02] whitespace-nowrap"
+                  style={{
+                    background:
+                      'linear-gradient(123deg, #18011F 7%, #B600A8 37%, #7621B0 72%, #BE4C00 100%)',
+                    outline: '2px solid #FFFFFF',
+                    outlineOffset: '-3px',
+                  }}
+                >
+                  Confirm Booking
+                </button>
+              </div>
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}
