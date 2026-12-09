@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Calendar, CheckCircle2, Clock, Scissors, Trash2, X } from 'lucide-react';
 import { BARBERS, SERVICES, TIME_SLOTS, type BarberProfile, type ServiceItem } from '../data/portfolioData';
-import { fetchPublicCatalog, getIntegrationStatus } from '../services/saasBookingService';
+import { fetchPublicCatalog, fetchSlotAvailability, getIntegrationStatus } from '../services/saasBookingService';
 import {
   createBookingRecord,
   generateUpcomingDates,
@@ -86,10 +86,31 @@ export function BookingModal({
     if (!barbers.some((b) => b.id === barberId) && barbers[0]) setBarberId(barbers[0].id);
   }, [barbers, barberId]);
 
-  const slotAvailability = useMemo(
-    () => getSlotAvailability(barberId, dateIso, timeSlots, bookings),
-    [barberId, dateIso, timeSlots, bookings]
-  );
+  const [remoteAvailability, setRemoteAvailability] = useState<
+    { time: string; available: boolean }[] | null
+  >(null);
+
+  useEffect(() => {
+    if (!isOpen || catalogSource !== 'saas' || !dateIso) {
+      setRemoteAvailability(null);
+      return;
+    }
+    let cancelled = false;
+    fetchSlotAvailability(dateIso, barberId)
+      .then((rows) => { if (!cancelled) setRemoteAvailability(rows); })
+      .catch(() => { if (!cancelled) setRemoteAvailability(null); });
+    return () => { cancelled = true; };
+  }, [isOpen, catalogSource, dateIso, barberId]);
+
+  const slotAvailability = useMemo(() => {
+    const local = getSlotAvailability(barberId, dateIso, timeSlots, bookings);
+    if (!remoteAvailability) return local;
+    const remote = new Map(remoteAvailability.map((s) => [s.time, s.available]));
+    return local.map((slot) => ({
+      ...slot,
+      available: slot.available && (remote.get(slot.time) ?? true),
+    }));
+  }, [barberId, dateIso, timeSlots, bookings, remoteAvailability]);
 
   // Pick first open slot automatically when barber/date changes if current selection is empty or taken
   useEffect(() => {
