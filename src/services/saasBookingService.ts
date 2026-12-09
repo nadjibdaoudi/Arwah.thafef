@@ -1,0 +1,164 @@
+import { BARBERS, SERVICES, TIME_SLOTS, type BarberProfile, type ServiceItem } from '../data/portfolioData';
+import { SAAS_API_KEY, SAAS_API_URL, SAAS_SHOP_SLUG, saasIntegrationEnabled, saasUrl } from '../config/saas';
+import type { BookingFormInput, BookingRecord } from '../utils/bookingUtils';
+
+export interface PublicCatalog {
+  shopName?: string;
+  services: ServiceItem[];
+  barbers: BarberProfile[];
+  timeSlots: string[];
+  source: 'saas' | 'local';
+}
+
+type AnyRecord = Record<string, unknown>;
+
+function asArray<T = AnyRecord>(value: unknown): T[] {
+  if (Array.isArray(value)) return value as T[];
+  if (value && typeof value === 'object') {
+    const obj = value as AnyRecord;
+    for (const key of ['data', 'items', 'results', 'services', 'barbers', 'timeSlots']) {
+      if (Array.isArray(obj[key])) return obj[key] as T[];
+    }
+  }
+  return [];
+}
+
+function toNumber(value: unknown, fallback = 0): number {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function normalizeService(raw: AnyRecord, index: number): ServiceItem | null {
+  const id = String(raw.id ?? raw.service_id ?? raw.slug ?? `service-${index + 1}`);
+  const name = String(raw.name ?? raw.title ?? '').trim();
+  if (!name) return null;
+  const duration = toNumber(raw.durationMinutes ?? raw.duration_minutes ?? raw.duration ?? 30, 30);
+  const price = toNumber(raw.price ?? raw.amount ?? 0, 0);
+  return {
+    id,
+    number: String(raw.number ?? String(index + 1).padStart(2, '0')),
+    name,
+    price,
+    durationMinutes: duration,
+    description: String(raw.description ?? raw.details ?? '').trim() || 'Service available for online booking.',
+  };
+}
+
+function normalizeBarber(raw: AnyRecord, index: number): BarberProfile | null {
+  const id = String(raw.id ?? raw.employee_id ?? raw.slug ?? `barber-${index + 1}`);
+  const name = String(raw.name ?? raw.full_name ?? '').trim();
+  if (!name) return null;
+  return {
+    id,
+    name,
+    specialty: String(raw.specialty ?? raw.role ?? raw.title ?? 'Barber').trim(),
+    experience: String(raw.experience ?? raw.experience_label ?? '').trim() || 'Pro',
+  };
+}
+
+function authHeaders(): HeadersInit {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (SAAS_API_KEY) headers['x-api-key'] = SAAS_API_KEY;
+  return headers;
+}
+
+async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(saasUrl(path), {
+    ...init,
+    headers: { ...authHeaders(), ...(init?.headers || {}) },
+  });
+  const text = await res.text().catch(() => '');
+  let data: any = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  if (!res.ok) {
+    const message = (data && typeof data === 'object' && (data.error || data.message))
+      ? String(data.error || data.message)
+      : (text || `SaaS request failed (${res.status})`);
+    throw new Error(message);
+  }
+  return (data ?? {}) as T;
+}
+
+export async function fetchPublicCatalog(): Promise<PublicCatalog> {
+  if (!saasIntegrationEnabled) {
+    return { services: SERVICES, barbers: BARBERS, timeSlots: TIME_SLOTS, source: 'local' };
+  }
+  if (!SAAS_SHOP_SLUG) {
+    throw new Error('Missing shop slug. Set VITE_SAAS_SHOP_SLUG or open the site with ?shop=<your-shop-slug>.');
+  }
+
+  const shop = encodeURIComponent(SAAS_SHOP_SLUG);
+  const qs = `?shop=${shop}`;
+
+  const [servicesRaw, barbersRaw, slotsRaw] = await Promise.all([
+    fetchJson<unknown>(`/api/public/services${qs}`),
+    fetchJson<unknown>(`/api/public/barbers${qs}`),
+    fetchJson<unknown>(`/api/public/time-slots${qs}`),
+  ]);
+
+  const services = asArray(servicesRaw).map(normalizeService).filter(Boolean) as ServiceItem[];
+  const barbers = asArray(barbersRaw).map(normalizeBarber).filter(Boolean) as BarberProfile[];
+  const rawSlots = (slotsRaw && typeof slotsRaw === 'object' && Array.isArray((slotsRaw as AnyRecord).timeSlots))
+    ? ((slotsRaw as AnyRecord).timeSlots as unknown[])
+    : asArray<string>(slotsRaw);
+  const timeSlots = rawSlots
+    .map((v) => String(v))
+    .filter((v) => /^\d{1,2}:\d{2}/.test(v) || /AM|PM/i.test(v));
+
+  if (!services.length) throw new Error('No services were returned by the SaaS for this shop.');
+
+  return {
+    shopName: (servicesRaw as AnyRecord)?.shop && typeof (servicesRaw as AnyRecord).shop === 'object'
+      ? String(((servicesRaw as AnyRecord).shop as AnyRecord).name || '') || undefined
+      : undefined,
+    services,
+    barbers: barbers.length ? barbers : BARBERS,
+    timeSlots: timeSlots.length ? timeSlots : TIME_SLOTS,
+    source: 'saas',
+  };
+}
+
+export async function createSaasBooking(
+  input: BookingFormInput,
+  context: { serviceName: string; barberName: string; dateLabel: string; price: number; durationMinutes: number }
+): Promise<{ id?: string; referenceCode?: string } | null> {
+  if (!saasIntegrationEnabled) return null;
+
+  const payload = {
+    shopSlug: SAAS_SHOP_SLUG || undefined,
+    serviceId: input.serviceId,
+    serviceName: context.serviceName,
+    barberId: input.barberId,
+    barberName: context.barberName,
+    date: input.dateIso,
+    dateLabel: context.dateLabel,
+    time: input.timeSlot,
+    durationMinutes: context.durationMinutes,
+    price: context.price,
+    customer: {
+      name: input.customerName.trim(),
+      phone: input.customerPhone.trim(),
+      email: input.customerEmail.trim() || undefined,
+    },
+    notes: input.notes.trim() || undefined,
+    source: 'arwah.thafef-landing',
+  };
+
+  const data = await fetchJson<AnyRecord>('/api/public/bookings', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+
+  return {
+    id: String(data.id ?? data.booking_id ?? data.appointment_id ?? '') || undefined,
+    referenceCode: String(data.referenceCode ?? data.reference_code ?? data.reference ?? '') || undefined,
+  };
+}
+
+export function getIntegrationStatus() {
+  return {
+    enabled: saasIntegrationEnabled,
+    apiUrl: SAAS_API_URL,
+    shopSlug: SAAS_SHOP_SLUG,
+  };
+}

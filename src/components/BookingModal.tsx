@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Calendar, CheckCircle2, Clock, Scissors, Trash2, X } from 'lucide-react';
-import { BARBERS, SERVICES, TIME_SLOTS } from '../data/portfolioData';
+import { BARBERS, SERVICES, TIME_SLOTS, type BarberProfile, type ServiceItem } from '../data/portfolioData';
+import { fetchPublicCatalog, getIntegrationStatus } from '../services/saasBookingService';
 import {
   createBookingRecord,
   generateUpcomingDates,
@@ -13,7 +14,7 @@ interface BookingModalProps {
   isOpen: boolean;
   initialServiceId?: string;
   bookings: BookingRecord[];
-  onCreateBooking: (booking: BookingRecord) => void;
+  onCreateBooking: (booking: BookingRecord) => Promise<BookingRecord | void> | BookingRecord | void;
   onCancelBooking: (bookingId: string) => void;
   onClose: () => void;
 }
@@ -27,6 +28,12 @@ export function BookingModal({
   onClose,
 }: BookingModalProps) {
   const upcomingDates = useMemo(() => generateUpcomingDates(new Date(), 7), []);
+  const integration = getIntegrationStatus();
+
+  const [services, setServices] = useState<ServiceItem[]>(SERVICES);
+  const [barbers, setBarbers] = useState<BarberProfile[]>(BARBERS);
+  const [timeSlots, setTimeSlots] = useState<string[]>(TIME_SLOTS);
+  const [catalogSource, setCatalogSource] = useState<'local' | 'saas'>('local');
 
   const [activeTab, setActiveTab] = useState<'book' | 'manage'>('book');
   const [serviceId, setServiceId] = useState(SERVICES[0].id);
@@ -38,20 +45,50 @@ export function BookingModal({
   const [customerEmail, setCustomerEmail] = useState('');
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmedBooking, setConfirmedBooking] =
     useState<BookingRecord | null>(null);
 
+  const [catalogError, setCatalogError] = useState('');
+
   useEffect(() => {
-    if (initialServiceId && SERVICES.some((s) => s.id === initialServiceId)) {
+    if (!isOpen) return;
+    let cancelled = false;
+    setCatalogError('');
+    fetchPublicCatalog()
+      .then((catalog) => {
+        if (cancelled) return;
+        setServices(catalog.services);
+        setBarbers(catalog.barbers);
+        setTimeSlots(catalog.timeSlots);
+        setCatalogSource(catalog.source);
+      })
+      .catch((err: any) => {
+        if (cancelled) return;
+        setCatalogSource('local');
+        setCatalogError(err?.message || 'Could not load SaaS catalog.');
+      });
+    return () => { cancelled = true; };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (initialServiceId && services.some((s) => s.id === initialServiceId)) {
       setServiceId(initialServiceId);
       setActiveTab('book');
       setConfirmedBooking(null);
     }
-  }, [initialServiceId]);
+  }, [initialServiceId, services]);
+
+  useEffect(() => {
+    if (!services.some((s) => s.id === serviceId) && services[0]) setServiceId(services[0].id);
+  }, [services, serviceId]);
+  useEffect(() => {
+    if (!barbers.some((b) => b.id === barberId) && barbers[0]) setBarberId(barbers[0].id);
+  }, [barbers, barberId]);
 
   const slotAvailability = useMemo(
-    () => getSlotAvailability(barberId, dateIso, TIME_SLOTS, bookings),
-    [barberId, dateIso, bookings]
+    () => getSlotAvailability(barberId, dateIso, timeSlots, bookings),
+    [barberId, dateIso, timeSlots, bookings]
   );
 
   // Pick first open slot automatically when barber/date changes if current selection is empty or taken
@@ -77,13 +114,17 @@ export function BookingModal({
   if (!isOpen) return null;
 
   const selectedService =
-    SERVICES.find((s) => s.id === serviceId) ?? SERVICES[0];
-  const selectedBarber = BARBERS.find((b) => b.id === barberId) ?? BARBERS[0];
+    services.find((s) => s.id === serviceId) ?? services[0] ?? SERVICES[0];
+  const selectedBarber = barbers.find((b) => b.id === barberId) ?? barbers[0] ?? BARBERS[0];
   const selectedDate =
     upcomingDates.find((d) => d.iso === dateIso) ?? upcomingDates[0];
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (integration.enabled && catalogSource !== 'saas') {
+      setError(catalogError || 'SaaS booking is not connected for this shop. Please try again later.');
+      return;
+    }
     const validationError = validateBookingInput(
       {
         serviceId,
@@ -120,12 +161,19 @@ export function BookingModal({
     );
 
     setError('');
-    onCreateBooking(record);
-    setConfirmedBooking(record);
-    setCustomerName('');
-    setCustomerPhone('');
-    setCustomerEmail('');
-    setNotes('');
+    setIsSubmitting(true);
+    try {
+      const saved = await onCreateBooking(record);
+      setConfirmedBooking((saved as BookingRecord) || record);
+      setCustomerName('');
+      setCustomerPhone('');
+      setCustomerEmail('');
+      setNotes('');
+    } catch (err: any) {
+      setError(err?.message || 'Could not submit booking. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleStartAnother = () => {
@@ -158,6 +206,16 @@ export function BookingModal({
             >
               Book Your Chair
             </h3>
+            <p className="text-[11px] text-[#D7E2EA]/55 mt-2 uppercase tracking-wider">
+              {integration.enabled
+                ? (catalogSource === 'saas'
+                    ? `Connected to SaaS${integration.shopSlug ? ` · shop: ${integration.shopSlug}` : ''}`
+                    : 'SaaS configured but catalog could not be loaded')
+                : 'Local demo mode (set VITE_SAAS_API_URL and VITE_SAAS_SHOP_SLUG)'}
+            </p>
+            {catalogError ? (
+              <p className="text-[11px] text-amber-300/90 mt-1">{catalogError}</p>
+            ) : null}
           </div>
 
           <button
@@ -336,7 +394,7 @@ export function BookingModal({
                 onChange={(e) => setServiceId(e.target.value)}
                 className="w-full rounded-2xl bg-[#15161A] border border-[#D7E2EA]/20 px-4 py-3 text-sm text-[#D7E2EA] focus:outline-none focus:border-[#D7E2EA]"
               >
-                {SERVICES.map((item) => (
+                {services.map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.number} -- {item.name} (${item.price} ·{' '}
                     {item.durationMinutes} min)
@@ -351,7 +409,7 @@ export function BookingModal({
                 Choose Barber
               </span>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                {BARBERS.map((barber) => {
+                {barbers.map((barber) => {
                   const isSelected = barber.id === barberId;
                   return (
                     <button
@@ -536,7 +594,8 @@ export function BookingModal({
                 </button>
                 <button
                   type="submit"
-                  className="px-8 py-3 rounded-full text-xs uppercase tracking-widest font-medium text-white cursor-pointer transition-transform duration-150 hover:scale-[1.02] whitespace-nowrap"
+                  disabled={isSubmitting}
+                  className="px-8 py-3 rounded-full text-xs uppercase tracking-widest font-medium text-white cursor-pointer transition-transform duration-150 hover:scale-[1.02] whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed"
                   style={{
                     background:
                       'linear-gradient(123deg, #18011F 7%, #B600A8 37%, #7621B0 72%, #BE4C00 100%)',
@@ -544,7 +603,7 @@ export function BookingModal({
                     outlineOffset: '-3px',
                   }}
                 >
-                  Confirm Booking
+                  {isSubmitting ? 'Booking...' : 'Confirm Booking'}
                 </button>
               </div>
             </div>
