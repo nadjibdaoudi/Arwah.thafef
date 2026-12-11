@@ -15,7 +15,7 @@ interface BookingModalProps {
   initialServiceId?: string;
   bookings: BookingRecord[];
   onCreateBooking: (booking: BookingRecord) => Promise<BookingRecord | void> | BookingRecord | void;
-  onCancelBooking: (bookingId: string) => void;
+  onCancelBooking: (bookingId: string) => Promise<void> | void;
   onClose: () => void;
 }
 
@@ -48,6 +48,8 @@ export function BookingModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmedBooking, setConfirmedBooking] =
     useState<BookingRecord | null>(null);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [manageError, setManageError] = useState('');
 
   const [catalogError, setCatalogError] = useState('');
 
@@ -89,27 +91,36 @@ export function BookingModal({
   const [remoteAvailability, setRemoteAvailability] = useState<
     { time: string; available: boolean }[] | null
   >(null);
+  const [remoteClosed, setRemoteClosed] = useState(false);
+  const [remoteBarberOff, setRemoteBarberOff] = useState(false);
 
   useEffect(() => {
     if (!isOpen || catalogSource !== 'saas' || !dateIso) {
       setRemoteAvailability(null);
+      setRemoteClosed(false);
+      setRemoteBarberOff(false);
       return;
     }
     let cancelled = false;
-    fetchSlotAvailability(dateIso, barberId)
-      .then((rows) => { if (!cancelled) setRemoteAvailability(rows); })
-      .catch(() => { if (!cancelled) setRemoteAvailability(null); });
+    fetchSlotAvailability(dateIso, barberId, serviceId)
+      .then((result) => {
+        if (cancelled) return;
+        setRemoteAvailability(result ? result.rows : null);
+        setRemoteClosed(Boolean(result?.closed));
+        setRemoteBarberOff(Boolean(result?.barberOff));
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setRemoteAvailability(null);
+        setRemoteClosed(false);
+        setRemoteBarberOff(false);
+      });
     return () => { cancelled = true; };
-  }, [isOpen, catalogSource, dateIso, barberId]);
+  }, [isOpen, catalogSource, dateIso, barberId, serviceId]);
 
   const slotAvailability = useMemo(() => {
-    const local = getSlotAvailability(barberId, dateIso, timeSlots, bookings);
-    if (!remoteAvailability) return local;
-    const remote = new Map(remoteAvailability.map((s) => [s.time, s.available]));
-    return local.map((slot) => ({
-      ...slot,
-      available: slot.available && (remote.get(slot.time) ?? true),
-    }));
+    if (remoteAvailability) return remoteAvailability;
+    return getSlotAvailability(barberId, dateIso, timeSlots, bookings);
   }, [barberId, dateIso, timeSlots, bookings, remoteAvailability]);
 
   // Pick first open slot automatically when barber/date changes if current selection is empty or taken
@@ -203,6 +214,19 @@ export function BookingModal({
     setActiveTab('book');
   };
 
+  const handleCancelBooking = async (booking: BookingRecord) => {
+    if (cancellingId) return;
+    setManageError('');
+    setCancellingId(booking.id);
+    try {
+      await onCancelBooking(booking.id);
+    } catch (err: any) {
+      setManageError(err?.message || 'Could not cancel this booking. Please try again.');
+    } finally {
+      setCancellingId(null);
+    }
+  };
+
   return (
     <div
       role="dialog"
@@ -285,6 +309,11 @@ export function BookingModal({
 
         {activeTab === 'manage' ? (
           <div className="flex flex-col gap-3">
+            {manageError ? (
+              <p role="alert" className="text-sm text-rose-400 font-normal">
+                {manageError}
+              </p>
+            ) : null}
             {bookings.length === 0 ? (
               <div className="py-10 text-center flex flex-col items-center gap-3 border border-[#D7E2EA]/15 rounded-2xl bg-[#121317]">
                 <Calendar
@@ -330,12 +359,13 @@ export function BookingModal({
 
                   <button
                     type="button"
-                    onClick={() => onCancelBooking(booking.id)}
+                    onClick={() => void handleCancelBooking(booking)}
+                    disabled={cancellingId === booking.id}
                     aria-label={`Cancel appointment ${booking.referenceCode}`}
-                    className="inline-flex items-center gap-2 self-start sm:self-center px-4 py-2 rounded-full border border-rose-400/40 text-xs uppercase tracking-widest text-rose-300 hover:bg-rose-500/15 transition-colors cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-2 self-start sm:self-center px-4 py-2 rounded-full border border-rose-400/40 text-xs uppercase tracking-widest text-rose-300 hover:bg-rose-500/15 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                    Cancel
+                    {cancellingId === booking.id ? 'Cancelling...' : 'Cancel'}
                   </button>
                 </div>
               ))
@@ -495,29 +525,43 @@ export function BookingModal({
                 <Clock className="w-3.5 h-3.5" aria-hidden="true" />
                 Available Times
               </span>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {slotAvailability.map(({ time, available }) => {
-                  const isSelected = time === timeSlot;
-                  return (
-                    <button
-                      key={time}
-                      type="button"
-                      disabled={!available}
-                      onClick={() => setTimeSlot(time)}
-                      aria-pressed={isSelected}
-                      className={`py-2.5 px-3 rounded-2xl border text-xs font-medium uppercase tracking-wider tabular-nums transition-colors ${
-                        !available
-                          ? 'border-[#D7E2EA]/10 bg-[#121317] text-[#D7E2EA]/30 line-through cursor-not-allowed'
-                          : isSelected
-                          ? 'border-[#D7E2EA] bg-[#D7E2EA] text-[#0C0C0C] cursor-pointer'
-                          : 'border-[#D7E2EA]/20 bg-[#15161A] text-[#D7E2EA] hover:border-[#D7E2EA]/50 cursor-pointer'
-                      }`}
-                    >
-                      {time}
-                    </button>
-                  );
-                })}
-              </div>
+              {remoteClosed ? (
+                <p className="text-sm text-[#D7E2EA]/60 rounded-2xl border border-[#D7E2EA]/15 bg-[#121317] px-4 py-3">
+                  The shop is closed on the selected day. Please pick another date.
+                </p>
+              ) : remoteBarberOff ? (
+                <p className="text-sm text-[#D7E2EA]/60 rounded-2xl border border-[#D7E2EA]/15 bg-[#121317] px-4 py-3">
+                  This barber is off on the selected day. Choose another barber or date.
+                </p>
+              ) : slotAvailability.length === 0 ? (
+                <p className="text-sm text-[#D7E2EA]/60 rounded-2xl border border-[#D7E2EA]/15 bg-[#121317] px-4 py-3">
+                  No times are available for this service on the selected day.
+                </p>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {slotAvailability.map(({ time, available }) => {
+                    const isSelected = time === timeSlot;
+                    return (
+                      <button
+                        key={time}
+                        type="button"
+                        disabled={!available}
+                        onClick={() => setTimeSlot(time)}
+                        aria-pressed={isSelected}
+                        className={`py-2.5 px-3 rounded-2xl border text-xs font-medium uppercase tracking-wider tabular-nums transition-colors ${
+                          !available
+                            ? 'border-[#D7E2EA]/10 bg-[#121317] text-[#D7E2EA]/30 line-through cursor-not-allowed'
+                            : isSelected
+                            ? 'border-[#D7E2EA] bg-[#D7E2EA] text-[#0C0C0C] cursor-pointer'
+                            : 'border-[#D7E2EA]/20 bg-[#15161A] text-[#D7E2EA] hover:border-[#D7E2EA]/50 cursor-pointer'
+                        }`}
+                      >
+                        {time}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             {/* Client Details */}

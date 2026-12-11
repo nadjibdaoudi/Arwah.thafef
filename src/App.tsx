@@ -13,7 +13,7 @@ import {
   saveBookings,
   type BookingRecord,
 } from './utils/bookingUtils';
-import { createSaasBooking } from './services/saasBookingService';
+import { cancelSaasBooking, createSaasBooking } from './services/saasBookingService';
 
 export default function App() {
   const [bookingOpen, setBookingOpen] = useState(false);
@@ -69,7 +69,11 @@ export default function App() {
     return finalRecord;
   };
 
-  const handleCancelBooking = (bookingId: string) => {
+  const handleCancelBooking = async (bookingId: string) => {
+    const booking = bookings.find((item) => item.id === bookingId);
+    if (booking) {
+      await cancelSaasBooking(booking.id, booking.referenceCode);
+    }
     setBookings((prev) => prev.filter((b) => b.id !== bookingId));
   };
 
