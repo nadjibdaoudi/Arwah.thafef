@@ -116,7 +116,7 @@ export function BookingModal({
         setRemoteBarberOff(false);
       });
     return () => { cancelled = true; };
-  }, [isOpen, catalogSource, dateIso, barberId, serviceId]);
+  }, [isOpen, catalogSource, dateIso, barberId, serviceId, bookings.length]);
 
   const slotAvailability = useMemo(() => {
     if (remoteAvailability) return remoteAvailability;
