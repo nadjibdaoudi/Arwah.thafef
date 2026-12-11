@@ -10,6 +10,12 @@ export interface PublicCatalog {
   source: 'saas' | 'local';
 }
 
+export interface SlotAvailabilityResult {
+  rows: { time: string; available: boolean }[];
+  closed: boolean;
+  barberOff: boolean;
+}
+
 type AnyRecord = Record<string, unknown>;
 
 function asArray<T = AnyRecord>(value: unknown): T[] {
@@ -127,22 +133,56 @@ export async function fetchPublicCatalog(): Promise<PublicCatalog> {
 
 export async function fetchSlotAvailability(
   dateIso: string,
-  barberId: string
-): Promise<{ time: string; available: boolean }[] | null> {
+  barberId: string,
+  serviceId?: string
+): Promise<SlotAvailabilityResult | null> {
   if (!saasIntegrationEnabled || !SAAS_SHOP_SLUG || !dateIso) return null;
   const params = new URLSearchParams({ shop: SAAS_SHOP_SLUG, date: dateIso });
   if (barberId) params.set('barberId', barberId);
+  if (serviceId) params.set('serviceId', serviceId);
 
   const data = await fetchJson<AnyRecord>(`/api/public/time-slots?${params.toString()}`);
-  const rows = Array.isArray(data.availability) ? (data.availability as AnyRecord[]) : [];
-  if (!rows.length) return null;
+  const rawRows = Array.isArray(data.availability)
+    ? (data.availability as AnyRecord[])
+    : Array.isArray(data.timeSlots)
+      ? (data.timeSlots as unknown[]).map((time) => ({ time, available: true }))
+      : [];
 
-  return rows
-    .map((row) => ({
-      time: String(row.time ?? '').trim(),
-      available: row.available !== false,
-    }))
+  const rows = rawRows
+    .map((row) => {
+      const record = row && typeof row === 'object' ? (row as AnyRecord) : {};
+      const time = String(record.time ?? (typeof row === 'string' ? row : '')).trim();
+      return { time, available: record.available !== false };
+    })
     .filter((row) => row.time);
+
+  if (!rows.length && data.closed !== true) return null;
+
+  return {
+    rows,
+    closed: data.closed === true,
+    barberOff: data.barberOff === true,
+  };
+}
+
+export async function cancelSaasBooking(
+  bookingId: string,
+  referenceCode?: string
+): Promise<boolean> {
+  if (!saasIntegrationEnabled) return true;
+  if (!bookingId) return true;
+  if (!SAAS_SHOP_SLUG) {
+    throw new Error('Missing shop slug. Set VITE_SAAS_SHOP_SLUG or open the site with ?shop=<your-shop-slug>.');
+  }
+
+  const params = new URLSearchParams({ shop: SAAS_SHOP_SLUG, id: bookingId });
+  if (referenceCode) params.set('reference', referenceCode);
+
+  const data = await fetchJson<AnyRecord>(`/api/public/bookings?${params.toString()}`, {
+    method: 'DELETE',
+  });
+
+  return data.ok !== false;
 }
 
 export async function createSaasBooking(
