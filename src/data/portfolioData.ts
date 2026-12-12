@@ -183,16 +183,16 @@ export const BARBERS: BarberProfile[] = [
   },
 ];
 
-export const TIME_SLOTS: string[] = [
-  '09:00 AM',
-  '10:00 AM',
-  '11:00 AM',
-  '12:30 PM',
-  '02:00 PM',
-  '03:30 PM',
-  '05:00 PM',
-  '06:30 PM',
-];
+// Local fallback only (used when the SaaS API is not configured). Quarter-hour
+// grid from 09:00 to 18:45 so 15-minute services fit exactly.
+export const TIME_SLOTS: string[] = Array.from({ length: 40 }, (_, index) => {
+  const total = 9 * 60 + index * 15;
+  const hours = Math.floor(total / 60);
+  const minutes = total % 60;
+  const suffix = hours >= 12 ? 'PM' : 'AM';
+  const hour12 = hours % 12 === 0 ? 12 : hours % 12;
+  return `${String(hour12).padStart(2, '0')}:${String(minutes).padStart(2, '0')} ${suffix}`;
+});
 
 export const STYLE_LOOKS: StyleLookItem[] = [
   {
