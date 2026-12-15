@@ -9,6 +9,7 @@ import { ProjectsSection } from './components/ProjectsSection';
 import { ServicesSection } from './components/ServicesSection';
 import type { ServiceItem, StyleLookItem } from './data/portfolioData';
 import {
+  isUuid,
   loadBookings,
   saveBookings,
   type BookingRecord,
@@ -63,6 +64,9 @@ export default function App() {
       ...record,
       id: remote?.id || record.id,
       referenceCode: remote?.referenceCode || record.referenceCode,
+      // The SaaS may have assigned a real chair for an "any barber" request.
+      barberName: remote?.barberName || record.barberName,
+      cancelToken: remote?.cancelToken || record.cancelToken,
     };
 
     setBookings((prev) => [finalRecord, ...prev]);
@@ -71,8 +75,13 @@ export default function App() {
 
   const handleCancelBooking = async (bookingId: string) => {
     const booking = bookings.find((item) => item.id === bookingId);
-    if (booking) {
-      await cancelSaasBooking(booking.id, booking.referenceCode);
+    // Locally generated ids only exist when SaaS is disabled or when an old
+    // offline booking is still in localStorage. Never send those to the API.
+    if (booking && isUuid(booking.id)) {
+      await cancelSaasBooking(booking.id, {
+        token: booking.cancelToken,
+        referenceCode: booking.referenceCode,
+      });
     }
     setBookings((prev) => prev.filter((b) => b.id !== bookingId));
   };

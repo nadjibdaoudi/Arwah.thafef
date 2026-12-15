@@ -12,6 +12,7 @@ export interface BarberProfile {
   name: string;
   specialty: string;
   experience: string;
+  serviceIds?: string[];
 }
 
 export interface StyleLookItem {

@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createBookingRecord,
+  filterBarbersForService,
   generateUpcomingDates,
   getSlotAvailability,
+  isUuid,
   validateBookingInput,
   type BookingRecord,
 } from './bookingUtils';
@@ -102,6 +104,36 @@ test('createBookingRecord builds formatted booking record', () => {
   assert.equal(record.price, 40);
   assert.equal(record.customerName, 'Omar');
   assert.ok(record.referenceCode.startsWith('CB-'));
+});
+
+test('an empty barberId means any available barber and is valid', () => {
+  const input = {
+    serviceId: SERVICES[0].id,
+    barberId: '',
+    dateIso: '2026-12-09',
+    timeSlot: '11:00 AM',
+    customerName: 'Sam',
+    customerPhone: '5551234567',
+    customerEmail: '',
+    notes: '',
+  };
+  assert.equal(validateBookingInput(input, []), null);
+});
+
+test('filterBarbersForService keeps any-barber and all-rounders', () => {
+  const anyBarber = { id: '', name: 'Any available barber', specialty: '', experience: '' };
+  const allRounder = { id: 'a', name: 'All Rounder', specialty: '', experience: '', serviceIds: [] };
+  const fadeOnly = { id: 'b', name: 'Fade Only', specialty: '', experience: '', serviceIds: ['fade'] };
+  const beardOnly = { id: 'c', name: 'Beard Only', specialty: '', experience: '', serviceIds: ['beard'] };
+
+  const result = filterBarbersForService([anyBarber, allRounder, fadeOnly, beardOnly], 'fade');
+  assert.deepEqual(result.map((barber) => barber.id), ['', 'a', 'b']);
+});
+
+test('isUuid accepts Supabase ids and rejects local ids', () => {
+  assert.equal(isUuid('42a45519-c910-4725-be80-7acdc3448f1b'), true);
+  assert.equal(isUuid('bk_1765000000000_1234'), false);
+  assert.equal(isUuid(''), false);
 });
 
 test('catalog contains 10 services and 10 styles linked to valid services', () => {

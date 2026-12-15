@@ -14,6 +14,7 @@ export interface SlotAvailabilityResult {
   rows: { time: string; available: boolean }[];
   closed: boolean;
   barberOff: boolean;
+  noStaff: boolean;
 }
 
 type AnyRecord = Record<string, unknown>;
@@ -54,11 +55,18 @@ function normalizeBarber(raw: AnyRecord, index: number): BarberProfile | null {
   const id = String(raw.id ?? raw.employee_id ?? raw.slug ?? `barber-${index + 1}`);
   const name = String(raw.name ?? raw.full_name ?? '').trim();
   if (!name) return null;
+  const serviceIds = Array.isArray(raw.serviceIds)
+    ? (raw.serviceIds as unknown[]).map((value) => String(value))
+    : Array.isArray(raw.service_ids)
+      ? (raw.service_ids as unknown[]).map((value) => String(value))
+      : [];
+
   return {
     id,
     name,
     specialty: String(raw.specialty ?? raw.role ?? raw.title ?? 'Barber').trim(),
     experience: String(raw.experience ?? raw.experience_label ?? '').trim() || 'Pro',
+    serviceIds,
   };
 }
 
@@ -118,6 +126,7 @@ export async function fetchPublicCatalog(): Promise<PublicCatalog> {
     name: 'Any available barber',
     specialty: 'First available chair',
     experience: 'Pro',
+    serviceIds: [],
   };
 
   return {
@@ -125,7 +134,7 @@ export async function fetchPublicCatalog(): Promise<PublicCatalog> {
       ? String(((servicesRaw as AnyRecord).shop as AnyRecord).name || '') || undefined
       : undefined,
     services,
-    barbers: barbers.length ? barbers : [anyBarber],
+    barbers: [anyBarber, ...barbers.filter((barber) => barber.id !== '')],
     timeSlots: timeSlots.length ? timeSlots : TIME_SLOTS,
     source: 'saas',
   };
@@ -156,18 +165,17 @@ export async function fetchSlotAvailability(
     })
     .filter((row) => row.time);
 
-  if (!rows.length && data.closed !== true) return null;
-
   return {
     rows,
     closed: data.closed === true,
     barberOff: data.barberOff === true,
+    noStaff: data.noStaff === true,
   };
 }
 
 export async function cancelSaasBooking(
   bookingId: string,
-  referenceCode?: string
+  options?: { token?: string; referenceCode?: string }
 ): Promise<boolean> {
   if (!saasIntegrationEnabled) return true;
   if (!bookingId) return true;
@@ -176,7 +184,10 @@ export async function cancelSaasBooking(
   }
 
   const params = new URLSearchParams({ shop: SAAS_SHOP_SLUG, id: bookingId });
-  if (referenceCode) params.set('reference', referenceCode);
+  if (options?.token) params.set('token', options.token);
+  // Legacy bookings created before cancellation tokens only have the short
+  // reference code. New bookings always use the token above.
+  if (options?.referenceCode) params.set('reference', options.referenceCode);
 
   const data = await fetchJson<AnyRecord>(`/api/public/bookings?${params.toString()}`, {
     method: 'DELETE',
@@ -188,14 +199,15 @@ export async function cancelSaasBooking(
 export async function createSaasBooking(
   input: BookingFormInput,
   context: { serviceName: string; barberName: string; dateLabel: string; price: number; durationMinutes: number }
-): Promise<{ id?: string; referenceCode?: string } | null> {
+): Promise<{ id?: string; referenceCode?: string; cancelToken?: string; barberName?: string } | null> {
   if (!saasIntegrationEnabled) return null;
 
   const payload = {
     shopSlug: SAAS_SHOP_SLUG || undefined,
     serviceId: input.serviceId,
     serviceName: context.serviceName,
-    barberId: input.barberId,
+    // Empty means "any available barber"; the SaaS chooses the real chair.
+    barberId: input.barberId || undefined,
     barberName: context.barberName,
     date: input.dateIso,
     dateLabel: context.dateLabel,
@@ -219,6 +231,8 @@ export async function createSaasBooking(
   return {
     id: String(data.id ?? data.booking_id ?? data.appointment_id ?? '') || undefined,
     referenceCode: String(data.referenceCode ?? data.reference_code ?? data.reference ?? '') || undefined,
+    cancelToken: String(data.cancelToken ?? data.cancel_token ?? '') || undefined,
+    barberName: String(data.barberName ?? data.barber_name ?? '') || undefined,
   };
 }
 

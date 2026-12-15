@@ -9,6 +9,7 @@ export interface BookingRecord {
   durationMinutes: number;
   barberId: string;
   barberName: string;
+  cancelToken?: string;
   dateIso: string;
   dateLabel: string;
   timeSlot: string;
@@ -44,6 +45,29 @@ export function formatIsoDate(date: Date): string {
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
+}
+
+/**
+ * Keeps only the barbers who can perform the selected service. The special
+ * "Any available barber" entry (id '') is always kept, and barbers without a
+ * service list are treated as all-rounders, matching the SaaS API.
+ */
+export function filterBarbersForService(
+  barbers: BarberProfile[],
+  serviceId: string
+): BarberProfile[] {
+  return barbers.filter(
+    (barber) =>
+      barber.id === '' ||
+      !barber.serviceIds?.length ||
+      barber.serviceIds.includes(serviceId)
+  );
+}
+
+export function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+    String(value || '').trim()
+  );
 }
 
 export function generateUpcomingDates(
@@ -98,11 +122,12 @@ export function validateBookingInput(
   existingBookings: BookingRecord[]
 ): string | null {
   if (!input.serviceId) return 'Please select a barbershop service.';
-  if (!input.barberId) return 'Please choose a barber.';
   if (!input.dateIso) return 'Please pick an appointment date.';
   if (!input.timeSlot) return 'Please select an available time slot.';
 
-  const slotTaken = existingBookings.some(
+  // An empty barberId means "any available barber" and is a valid choice.
+  // The SaaS API is authoritative for the real chair assignment.
+  const slotTaken = Boolean(input.barberId) && existingBookings.some(
     (b) =>
       b.barberId === input.barberId &&
       b.dateIso === input.dateIso &&

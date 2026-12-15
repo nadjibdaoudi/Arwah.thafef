@@ -4,6 +4,7 @@ import { BARBERS, SERVICES, TIME_SLOTS, type BarberProfile, type ServiceItem } f
 import { fetchPublicCatalog, fetchSlotAvailability, getIntegrationStatus } from '../services/saasBookingService';
 import {
   createBookingRecord,
+  filterBarbersForService,
   generateUpcomingDates,
   getSlotAvailability,
   validateBookingInput,
@@ -93,35 +94,55 @@ export function BookingModal({
   >(null);
   const [remoteClosed, setRemoteClosed] = useState(false);
   const [remoteBarberOff, setRemoteBarberOff] = useState(false);
+  const [remoteNoStaff, setRemoteNoStaff] = useState(false);
+  const [remoteError, setRemoteError] = useState('');
 
   useEffect(() => {
     if (!isOpen || catalogSource !== 'saas' || !dateIso) {
       setRemoteAvailability(null);
       setRemoteClosed(false);
       setRemoteBarberOff(false);
+      setRemoteNoStaff(false);
+      setRemoteError('');
       return;
     }
     let cancelled = false;
+    setRemoteError('');
     fetchSlotAvailability(dateIso, barberId, serviceId)
       .then((result) => {
         if (cancelled) return;
-        setRemoteAvailability(result ? result.rows : null);
+        setRemoteAvailability(result ? result.rows : []);
         setRemoteClosed(Boolean(result?.closed));
         setRemoteBarberOff(Boolean(result?.barberOff));
+        setRemoteNoStaff(Boolean(result?.noStaff));
       })
-      .catch(() => {
+      .catch((err: any) => {
         if (cancelled) return;
-        setRemoteAvailability(null);
+        // Never fall back to locally invented availability when the SaaS
+        // rejected the request: that is how double bookings were created.
+        setRemoteAvailability([]);
         setRemoteClosed(false);
         setRemoteBarberOff(false);
+        setRemoteNoStaff(false);
+        setRemoteError(err?.message || 'Could not load availability from the SaaS.');
       });
     return () => { cancelled = true; };
   }, [isOpen, catalogSource, dateIso, barberId, serviceId, bookings.length]);
 
+  const selectableBarbers = useMemo(
+    () => filterBarbersForService(barbers, serviceId),
+    [barbers, serviceId]
+  );
+
+  useEffect(() => {
+    if (selectableBarbers.some((barber) => barber.id === barberId)) return;
+    setBarberId(selectableBarbers[0]?.id ?? '');
+  }, [selectableBarbers, barberId]);
+
   const slotAvailability = useMemo(() => {
-    if (remoteAvailability) return remoteAvailability;
+    if (catalogSource === 'saas') return remoteAvailability ?? [];
     return getSlotAvailability(barberId, dateIso, timeSlots, bookings);
-  }, [barberId, dateIso, timeSlots, bookings, remoteAvailability]);
+  }, [barberId, catalogSource, dateIso, timeSlots, bookings, remoteAvailability]);
 
   // Pick first open slot automatically when barber/date changes if current selection is empty or taken
   useEffect(() => {
@@ -147,7 +168,8 @@ export function BookingModal({
 
   const selectedService =
     services.find((s) => s.id === serviceId) ?? services[0] ?? SERVICES[0];
-  const selectedBarber = barbers.find((b) => b.id === barberId) ?? barbers[0] ?? BARBERS[0];
+  const selectedBarber =
+    selectableBarbers.find((b) => b.id === barberId) ?? selectableBarbers[0] ?? BARBERS[0];
   const selectedDate =
     upcomingDates.find((d) => d.iso === dateIso) ?? upcomingDates[0];
 
@@ -460,7 +482,7 @@ export function BookingModal({
                 Choose Barber
               </span>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                {barbers.map((barber) => {
+                {selectableBarbers.map((barber) => {
                   const isSelected = barber.id === barberId;
                   return (
                     <button
@@ -525,9 +547,17 @@ export function BookingModal({
                 <Clock className="w-3.5 h-3.5" aria-hidden="true" />
                 Available Times
               </span>
-              {remoteClosed ? (
+              {remoteError ? (
+                <p className="text-sm text-red-300/80 rounded-2xl border border-red-300/20 bg-[#121317] px-4 py-3">
+                  {remoteError}
+                </p>
+              ) : remoteClosed ? (
                 <p className="text-sm text-[#D7E2EA]/60 rounded-2xl border border-[#D7E2EA]/15 bg-[#121317] px-4 py-3">
                   The shop is closed on the selected day. Please pick another date.
+                </p>
+              ) : remoteNoStaff ? (
+                <p className="text-sm text-[#D7E2EA]/60 rounded-2xl border border-[#D7E2EA]/15 bg-[#121317] px-4 py-3">
+                  No barber is assigned to this service. Please choose another service.
                 </p>
               ) : remoteBarberOff ? (
                 <p className="text-sm text-[#D7E2EA]/60 rounded-2xl border border-[#D7E2EA]/15 bg-[#121317] px-4 py-3">
