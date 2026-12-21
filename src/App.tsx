@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { MotionConfig } from 'motion/react';
 import { AboutSection } from './components/AboutSection';
 import { BookingModal } from './components/BookingModal';
@@ -14,22 +14,59 @@ import {
   saveBookings,
   type BookingRecord,
 } from './utils/bookingUtils';
-import { cancelSaasBooking, createSaasBooking } from './services/saasBookingService';
+import {
+  cancelSaasBooking,
+  createSaasBooking,
+  fetchPublicCatalog,
+  getIntegrationStatus,
+  type PublicCatalog,
+} from './services/saasBookingService';
 
 export default function App() {
+  const integration = getIntegrationStatus();
   const [bookingOpen, setBookingOpen] = useState(false);
   const [selectedServiceId, setSelectedServiceId] = useState<string | undefined>(
     undefined
   );
   const [selectedStyle, setSelectedStyle] = useState<StyleLookItem | null>(null);
-  const [bookings, setBookings] = useState<BookingRecord[]>(() => loadBookings());
+  const [bookings, setBookings] = useState<BookingRecord[]>(() => {
+    const stored = loadBookings();
+    // Old local-demo bookings have non-UUID ids and stale mock names. Hide
+    // them once the shop is connected to the live SaaS.
+    return integration.enabled ? stored.filter((booking) => isUuid(booking.id)) : stored;
+  });
+
+  const [catalog, setCatalog] = useState<PublicCatalog | null>(null);
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [catalogError, setCatalogError] = useState('');
+  const catalogSeq = useRef(0);
+
+  const reloadCatalog = useCallback(async () => {
+    const seq = ++catalogSeq.current;
+    setCatalogLoading(true);
+    setCatalogError('');
+    try {
+      const next = await fetchPublicCatalog();
+      if (seq !== catalogSeq.current) return;
+      setCatalog(next);
+    } catch (err: any) {
+      if (seq !== catalogSeq.current) return;
+      setCatalogError(err?.message || 'Could not load the live catalog.');
+    } finally {
+      if (seq === catalogSeq.current) setCatalogLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void reloadCatalog();
+  }, [reloadCatalog]);
 
   useEffect(() => {
     saveBookings(bookings);
   }, [bookings]);
 
   const handleOpenBooking = (serviceId?: string) => {
-    if (serviceId) setSelectedServiceId(serviceId);
+    setSelectedServiceId(serviceId);
     setBookingOpen(true);
   };
 
@@ -98,7 +135,14 @@ export default function App() {
         />
         <MarqueeSection />
         <AboutSection onOpenBooking={() => handleOpenBooking()} />
-        <ServicesSection onBookService={handleBookService} />
+        <ServicesSection
+          services={catalog?.services ?? []}
+          currency={catalog?.shopCurrency}
+          loading={catalogLoading && !catalog}
+          error={!catalog ? catalogError : ''}
+          onRetry={() => void reloadCatalog()}
+          onBookService={handleBookService}
+        />
         <ProjectsSection onSelectProject={setSelectedStyle} />
       </main>
 
@@ -112,6 +156,10 @@ export default function App() {
         isOpen={bookingOpen}
         initialServiceId={selectedServiceId}
         bookings={bookings}
+        catalog={catalog}
+        catalogLoading={catalogLoading}
+        catalogError={catalogError}
+        onReloadCatalog={reloadCatalog}
         onCreateBooking={handleCreateBooking}
         onCancelBooking={handleCancelBooking}
         onClose={() => setBookingOpen(false)}

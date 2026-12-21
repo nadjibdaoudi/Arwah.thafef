@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   createBookingRecord,
   filterBarbersForService,
+  formatPrice,
   generateUpcomingDates,
   getSlotAvailability,
   isUuid,
@@ -143,4 +144,12 @@ test('catalog contains 10 services and 10 styles linked to valid services', () =
   for (const style of STYLE_LOOKS) {
     assert.ok(serviceIds.has(style.serviceId), `Missing serviceId ${style.serviceId}`);
   }
+});
+
+
+test('formatPrice uses a dollar sign for USD and the code for other currencies', () => {
+  assert.equal(formatPrice(35, 'USD'), '$35');
+  assert.equal(formatPrice(35), '$35');
+  assert.equal(formatPrice(40, 'DZD'), '40 DZD');
+  assert.equal(formatPrice(40, 'eur'), '40 EUR');
 });

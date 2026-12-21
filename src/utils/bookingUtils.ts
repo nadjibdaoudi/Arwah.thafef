@@ -6,6 +6,7 @@ export interface BookingRecord {
   serviceId: string;
   serviceName: string;
   price: number;
+  currency?: string;
   durationMinutes: number;
   barberId: string;
   barberName: string;
@@ -39,6 +40,12 @@ export interface BookingFormInput {
 }
 
 const STORAGE_KEY = 'crown_barber_bookings_v1';
+
+export function formatPrice(price: number, currency?: string): string {
+  const code = String(currency || 'USD').trim().toUpperCase() || 'USD';
+  if (code === 'USD') return `$${price}`;
+  return `${price} ${code}`;
+}
 
 export function formatIsoDate(date: Date): string {
   const year = date.getFullYear();
@@ -159,7 +166,8 @@ export function createBookingRecord(
   service: ServiceItem,
   barber: BarberProfile,
   dateLabel: string,
-  now: Date = new Date()
+  now: Date = new Date(),
+  currency: string = 'USD'
 ): BookingRecord {
   const randomSuffix = Math.floor(1000 + Math.random() * 9000);
   const id = `bk_${now.getTime()}_${randomSuffix}`;
@@ -171,6 +179,7 @@ export function createBookingRecord(
     serviceId: service.id,
     serviceName: service.name,
     price: service.price,
+    currency: currency || 'USD',
     durationMinutes: service.durationMinutes,
     barberId: barber.id,
     barberName: barber.name,

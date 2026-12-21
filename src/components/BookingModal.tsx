@@ -1,10 +1,25 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Calendar, CheckCircle2, Clock, Scissors, Trash2, X } from 'lucide-react';
-import { BARBERS, SERVICES, TIME_SLOTS, type BarberProfile, type ServiceItem } from '../data/portfolioData';
-import { fetchPublicCatalog, fetchSlotAvailability, getIntegrationStatus } from '../services/saasBookingService';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import {
+  AlertCircle,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  Loader2,
+  RefreshCw,
+  Scissors,
+  Trash2,
+  X,
+} from 'lucide-react';
+import type { BarberProfile, ServiceItem } from '../data/portfolioData';
+import {
+  fetchSlotAvailability,
+  getIntegrationStatus,
+  type PublicCatalog,
+} from '../services/saasBookingService';
 import {
   createBookingRecord,
   filterBarbersForService,
+  formatPrice,
   generateUpcomingDates,
   getSlotAvailability,
   validateBookingInput,
@@ -15,6 +30,10 @@ interface BookingModalProps {
   isOpen: boolean;
   initialServiceId?: string;
   bookings: BookingRecord[];
+  catalog: PublicCatalog | null;
+  catalogLoading: boolean;
+  catalogError: string;
+  onReloadCatalog: () => Promise<void> | void;
   onCreateBooking: (booking: BookingRecord) => Promise<BookingRecord | void> | BookingRecord | void;
   onCancelBooking: (bookingId: string) => Promise<void> | void;
   onClose: () => void;
@@ -24,6 +43,10 @@ export function BookingModal({
   isOpen,
   initialServiceId,
   bookings,
+  catalog,
+  catalogLoading,
+  catalogError,
+  onReloadCatalog,
   onCreateBooking,
   onCancelBooking,
   onClose,
@@ -31,14 +54,14 @@ export function BookingModal({
   const upcomingDates = useMemo(() => generateUpcomingDates(new Date(), 7), []);
   const integration = getIntegrationStatus();
 
-  const [services, setServices] = useState<ServiceItem[]>(SERVICES);
-  const [barbers, setBarbers] = useState<BarberProfile[]>(BARBERS);
-  const [timeSlots, setTimeSlots] = useState<string[]>(TIME_SLOTS);
-  const [catalogSource, setCatalogSource] = useState<'local' | 'saas'>('local');
+  const services = catalog?.services ?? [];
+  const barbers = catalog?.barbers ?? [];
+  const timeSlots = catalog?.timeSlots ?? [];
+  const currency = catalog?.shopCurrency;
 
   const [activeTab, setActiveTab] = useState<'book' | 'manage'>('book');
-  const [serviceId, setServiceId] = useState(SERVICES[0].id);
-  const [barberId, setBarberId] = useState(BARBERS[0].id);
+  const [serviceId, setServiceId] = useState('');
+  const [barberId, setBarberId] = useState('');
   const [dateIso, setDateIso] = useState(upcomingDates[0]?.iso ?? '');
   const [timeSlot, setTimeSlot] = useState('');
   const [customerName, setCustomerName] = useState('');
@@ -52,42 +75,38 @@ export function BookingModal({
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [manageError, setManageError] = useState('');
 
-  const [catalogError, setCatalogError] = useState('');
-
+  // Refresh the live catalog whenever the dialog opens (and the app also
+  // prefetches it on load), so the modal never starts from demo data.
   useEffect(() => {
     if (!isOpen) return;
-    let cancelled = false;
-    setCatalogError('');
-    fetchPublicCatalog()
-      .then((catalog) => {
-        if (cancelled) return;
-        setServices(catalog.services);
-        setBarbers(catalog.barbers);
-        setTimeSlots(catalog.timeSlots);
-        setCatalogSource(catalog.source);
-      })
-      .catch((err: any) => {
-        if (cancelled) return;
-        setCatalogSource('local');
-        setCatalogError(err?.message || 'Could not load SaaS catalog.');
-      });
-    return () => { cancelled = true; };
-  }, [isOpen]);
+    setError('');
+    void onReloadCatalog();
+  }, [isOpen, onReloadCatalog]);
 
+  const appliedInitialService = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (initialServiceId && services.some((s) => s.id === initialServiceId)) {
-      setServiceId(initialServiceId);
-      setActiveTab('book');
-      setConfirmedBooking(null);
+    if (!isOpen) {
+      appliedInitialService.current = undefined;
+      return;
     }
-  }, [initialServiceId, services]);
+    if (!initialServiceId || appliedInitialService.current === initialServiceId) return;
+    if (!services.some((s) => s.id === initialServiceId)) return;
+    appliedInitialService.current = initialServiceId;
+    setServiceId(initialServiceId);
+    setActiveTab('book');
+    setConfirmedBooking(null);
+  }, [isOpen, initialServiceId, services]);
 
   useEffect(() => {
-    if (!services.some((s) => s.id === serviceId) && services[0]) setServiceId(services[0].id);
+    if (services.length === 0) return;
+    if (!services.some((s) => s.id === serviceId)) setServiceId(services[0].id);
   }, [services, serviceId]);
   useEffect(() => {
-    if (!barbers.some((b) => b.id === barberId) && barbers[0]) setBarberId(barbers[0].id);
+    if (barbers.length === 0) return;
+    if (!barbers.some((b) => b.id === barberId)) setBarberId(barbers[0].id);
   }, [barbers, barberId]);
+
+  const isSaasCatalog = integration.enabled && catalog?.source === 'saas';
 
   const [remoteAvailability, setRemoteAvailability] = useState<
     { time: string; available: boolean }[] | null
@@ -98,7 +117,7 @@ export function BookingModal({
   const [remoteError, setRemoteError] = useState('');
 
   useEffect(() => {
-    if (!isOpen || catalogSource !== 'saas' || !dateIso) {
+    if (!isOpen || !isSaasCatalog || !dateIso || !serviceId) {
       setRemoteAvailability(null);
       setRemoteClosed(false);
       setRemoteBarberOff(false);
@@ -127,7 +146,7 @@ export function BookingModal({
         setRemoteError(err?.message || 'Could not load availability from the SaaS.');
       });
     return () => { cancelled = true; };
-  }, [isOpen, catalogSource, dateIso, barberId, serviceId, bookings.length]);
+  }, [isOpen, isSaasCatalog, catalog, dateIso, barberId, serviceId, bookings.length]);
 
   const selectableBarbers = useMemo(
     () => filterBarbersForService(barbers, serviceId),
@@ -140,9 +159,9 @@ export function BookingModal({
   }, [selectableBarbers, barberId]);
 
   const slotAvailability = useMemo(() => {
-    if (catalogSource === 'saas') return remoteAvailability ?? [];
+    if (isSaasCatalog) return remoteAvailability ?? [];
     return getSlotAvailability(barberId, dateIso, timeSlots, bookings);
-  }, [barberId, catalogSource, dateIso, timeSlots, bookings, remoteAvailability]);
+  }, [barberId, isSaasCatalog, dateIso, timeSlots, bookings, remoteAvailability]);
 
   // Pick first open slot automatically when barber/date changes if current selection is empty or taken
   useEffect(() => {
@@ -167,16 +186,20 @@ export function BookingModal({
   if (!isOpen) return null;
 
   const selectedService =
-    services.find((s) => s.id === serviceId) ?? services[0] ?? SERVICES[0];
+    services.find((s) => s.id === serviceId) ?? services[0];
   const selectedBarber =
-    selectableBarbers.find((b) => b.id === barberId) ?? selectableBarbers[0] ?? BARBERS[0];
+    selectableBarbers.find((b) => b.id === barberId) ?? selectableBarbers[0];
   const selectedDate =
     upcomingDates.find((d) => d.iso === dateIso) ?? upcomingDates[0];
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (integration.enabled && catalogSource !== 'saas') {
-      setError(catalogError || 'SaaS booking is not connected for this shop. Please try again later.');
+    if (integration.enabled && catalog?.source !== 'saas') {
+      setError(catalogError || 'Live booking is not connected for this shop. Please try again later.');
+      return;
+    }
+    if (!selectedService || !selectedBarber) {
+      setError('Services are still loading. Please try again in a moment.');
       return;
     }
     const validationError = validateBookingInput(
@@ -211,7 +234,9 @@ export function BookingModal({
       },
       selectedService,
       selectedBarber,
-      selectedDate?.fullLabel ?? dateIso
+      selectedDate?.fullLabel ?? dateIso,
+      new Date(),
+      currency || 'USD'
     );
 
     setError('');
@@ -275,13 +300,24 @@ export function BookingModal({
             </h3>
             <p className="text-[11px] text-[#D7E2EA]/55 mt-2 uppercase tracking-wider">
               {integration.enabled
-                ? (catalogSource === 'saas'
-                    ? `Connected to SaaS${integration.shopSlug ? ` · shop: ${integration.shopSlug}` : ''}`
-                    : 'SaaS configured but catalog could not be loaded')
+                ? catalog?.source === 'saas'
+                  ? `Connected to SaaS${integration.shopSlug ? ` · shop: ${integration.shopSlug}` : ''}${catalogLoading ? ' · refreshing…' : ''}`
+                  : catalogLoading
+                    ? `Connecting to SaaS${integration.shopSlug ? ` · shop: ${integration.shopSlug}` : ''}…`
+                    : 'SaaS configured but catalog could not be loaded'
                 : 'Local demo mode (set VITE_SAAS_API_URL and VITE_SAAS_SHOP_SLUG)'}
             </p>
-            {catalogError ? (
-              <p className="text-[11px] text-amber-300/90 mt-1">{catalogError}</p>
+            {catalogError && catalog ? (
+              <p className="text-[11px] text-amber-300/90 mt-1 flex items-center gap-2">
+                <span>{catalogError}</span>
+                <button
+                  type="button"
+                  onClick={() => void onReloadCatalog()}
+                  className="underline underline-offset-2 hover:text-amber-200 cursor-pointer"
+                >
+                  Retry
+                </button>
+              </p>
             ) : null}
           </div>
 
@@ -363,7 +399,7 @@ export function BookingModal({
                     <div className="flex items-center gap-2 text-xs uppercase tracking-widest text-[#D7E2EA]/60 tabular-nums">
                       <span>{booking.referenceCode}</span>
                       <span aria-hidden="true">·</span>
-                      <span>${booking.price}</span>
+                      <span>{formatPrice(booking.price, booking.currency ?? currency)}</span>
                       <span aria-hidden="true">·</span>
                       <span>{booking.durationMinutes} min</span>
                     </div>
@@ -393,6 +429,31 @@ export function BookingModal({
               ))
             )}
           </div>
+        ) : !catalog ? (
+          catalogError && !catalogLoading ? (
+            <div className="py-10 text-center flex flex-col items-center gap-3 border border-[#D7E2EA]/15 rounded-2xl bg-[#121317] px-4">
+              <AlertCircle className="w-8 h-8 text-rose-300/80" aria-hidden="true" />
+              <p className="text-sm text-[#D7E2EA]/80">
+                We could not load the live services for this shop.
+              </p>
+              <p role="alert" className="text-xs text-rose-300/80 max-w-md break-words">
+                {catalogError}
+              </p>
+              <button
+                type="button"
+                onClick={() => void onReloadCatalog()}
+                className="mt-1 inline-flex items-center gap-2 px-5 py-2.5 rounded-full border border-[#D7E2EA]/35 text-xs uppercase tracking-widest font-medium hover:bg-[#D7E2EA]/10 transition-colors cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                Try Again
+              </button>
+            </div>
+          ) : (
+            <div className="py-12 text-center flex flex-col items-center gap-3">
+              <Loader2 className="w-7 h-7 animate-spin text-[#D7E2EA]/70" aria-hidden="true" />
+              <p className="text-sm text-[#D7E2EA]/70">Loading live services…</p>
+            </div>
+          )
         ) : confirmedBooking ? (
           <div className="py-6 flex flex-col items-center text-center gap-4">
             <CheckCircle2
@@ -411,7 +472,10 @@ export function BookingModal({
               <div className="flex justify-between gap-2">
                 <span className="text-[#D7E2EA]/60">Service</span>
                 <span className="font-medium">
-                  {confirmedBooking.serviceName} (${confirmedBooking.price})
+                  {confirmedBooking.serviceName} ({formatPrice(
+                    confirmedBooking.price,
+                    confirmedBooking.currency ?? currency
+                  )})
                 </span>
               </div>
               <div className="flex justify-between gap-2">
@@ -450,6 +514,12 @@ export function BookingModal({
               </button>
             </div>
           </div>
+        ) : !selectedService ? (
+          <div className="py-10 text-center border border-[#D7E2EA]/15 rounded-2xl bg-[#121317] px-4">
+            <p className="text-sm text-[#D7E2EA]/70">
+              No services are available for online booking yet.
+            </p>
+          </div>
         ) : (
           <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
             {/* Service Select */}
@@ -469,7 +539,7 @@ export function BookingModal({
               >
                 {services.map((item) => (
                   <option key={item.id} value={item.id}>
-                    {item.number} -- {item.name} (${item.price} ·{' '}
+                    {item.number} -- {item.name} ({formatPrice(item.price, currency)} ·{' '}
                     {item.durationMinutes} min)
                   </option>
                 ))}
@@ -675,7 +745,7 @@ export function BookingModal({
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#D7E2EA]/15">
               <div className="text-xs sm:text-sm text-[#D7E2EA]/75 tabular-nums">
-                Total: <strong className="text-[#D7E2EA]">${selectedService.price}</strong> ·{' '}
+                Total: <strong className="text-[#D7E2EA]">{formatPrice(selectedService.price, currency)}</strong> ·{' '}
                 {selectedService.durationMinutes} min
               </div>
 

@@ -1,11 +1,24 @@
-import { SERVICES, type ServiceItem } from '../data/portfolioData';
+import type { ServiceItem } from '../data/portfolioData';
+import { formatPrice } from '../utils/bookingUtils';
 import { FadeIn } from './FadeIn';
 
 interface ServicesSectionProps {
+  services: ServiceItem[];
+  currency?: string;
+  loading?: boolean;
+  error?: string;
+  onRetry?: () => void;
   onBookService: (service: ServiceItem) => void;
 }
 
-export function ServicesSection({ onBookService }: ServicesSectionProps) {
+export function ServicesSection({
+  services,
+  currency,
+  loading = false,
+  error = '',
+  onRetry,
+  onBookService,
+}: ServicesSectionProps) {
   return (
     <section
       id="services"
@@ -22,11 +35,38 @@ export function ServicesSection({ onBookService }: ServicesSectionProps) {
         </FadeIn>
 
         <div className="flex flex-col">
-          {SERVICES.map((service, i) => (
+          {services.length === 0 ? (
+            <div className="py-12 text-center border-t border-[rgba(12,12,12,0.15)]">
+              {loading ? (
+                <p className="text-sm uppercase tracking-widest text-[#0C0C0C]/50 animate-pulse">
+                  Loading live services…
+                </p>
+              ) : error ? (
+                <div className="flex flex-col items-center gap-4">
+                  <p className="text-sm text-[#0C0C0C]/70">
+                    Could not load the shop services right now.
+                  </p>
+                  {onRetry ? (
+                    <button
+                      type="button"
+                      onClick={onRetry}
+                      className="px-6 py-2.5 rounded-full border border-[#0C0C0C]/40 text-xs uppercase tracking-widest font-medium hover:bg-[#0C0C0C] hover:text-white transition-colors cursor-pointer"
+                    >
+                      Try Again
+                    </button>
+                  ) : null}
+                </div>
+              ) : (
+                <p className="text-sm uppercase tracking-widest text-[#0C0C0C]/50">
+                  No services are available for online booking yet.
+                </p>
+              )}
+            </div>
+          ) : services.map((service, i) => (
             <FadeIn key={service.number} delay={Math.min(i, 3) * 0.08} y={30}>
               <article
                 className={`flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-10 md:gap-14 py-8 sm:py-10 md:py-12 border-t border-[rgba(12,12,12,0.15)] ${
-                  i === SERVICES.length - 1
+                  i === services.length - 1
                     ? 'border-b border-[rgba(12,12,12,0.15)]'
                     : ''
                 }`}
@@ -48,7 +88,7 @@ export function ServicesSection({ onBookService }: ServicesSectionProps) {
                     </h3>
 
                     <span className="text-sm sm:text-base font-medium uppercase tracking-wider text-[#0C0C0C] tabular-nums whitespace-nowrap">
-                      ${service.price} · {service.durationMinutes} min
+                      {formatPrice(service.price, currency)} · {service.durationMinutes} min
                     </span>
                   </div>
 

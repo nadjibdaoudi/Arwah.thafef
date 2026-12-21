@@ -4,6 +4,7 @@ import type { BookingFormInput, BookingRecord } from '../utils/bookingUtils';
 
 export interface PublicCatalog {
   shopName?: string;
+  shopCurrency?: string;
   services: ServiceItem[];
   barbers: BarberProfile[];
   timeSlots: string[];
@@ -78,6 +79,7 @@ function authHeaders(): HeadersInit {
 
 async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(saasUrl(path), {
+    cache: 'no-store',
     ...init,
     headers: { ...authHeaders(), ...(init?.headers || {}) },
   });
@@ -95,7 +97,13 @@ async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
 
 export async function fetchPublicCatalog(): Promise<PublicCatalog> {
   if (!saasIntegrationEnabled) {
-    return { services: SERVICES, barbers: BARBERS, timeSlots: TIME_SLOTS, source: 'local' };
+    return {
+      services: SERVICES,
+      barbers: BARBERS,
+      timeSlots: TIME_SLOTS,
+      shopCurrency: 'USD',
+      source: 'local',
+    };
   }
   if (!SAAS_SHOP_SLUG) {
     throw new Error('Missing shop slug. Set VITE_SAAS_SHOP_SLUG or open the site with ?shop=<your-shop-slug>.');
@@ -121,6 +129,14 @@ export async function fetchPublicCatalog(): Promise<PublicCatalog> {
 
   if (!services.length) throw new Error('No services were returned by the SaaS for this shop.');
 
+  const shopMeta = (servicesRaw as AnyRecord)?.shop;
+  const shopName = shopMeta && typeof shopMeta === 'object'
+    ? String((shopMeta as AnyRecord).name || '').trim()
+    : '';
+  const shopCurrency = shopMeta && typeof shopMeta === 'object'
+    ? String((shopMeta as AnyRecord).currency || '').trim()
+    : '';
+
   const anyBarber: BarberProfile = {
     id: '',
     name: 'Any available barber',
@@ -130,12 +146,12 @@ export async function fetchPublicCatalog(): Promise<PublicCatalog> {
   };
 
   return {
-    shopName: (servicesRaw as AnyRecord)?.shop && typeof (servicesRaw as AnyRecord).shop === 'object'
-      ? String(((servicesRaw as AnyRecord).shop as AnyRecord).name || '') || undefined
-      : undefined,
+    shopName: shopName || undefined,
+    shopCurrency: shopCurrency || undefined,
     services,
     barbers: [anyBarber, ...barbers.filter((barber) => barber.id !== '')],
-    timeSlots: timeSlots.length ? timeSlots : TIME_SLOTS,
+    // Slots must come from the shop; never invent a local grid in SaaS mode.
+    timeSlots,
     source: 'saas',
   };
 }
