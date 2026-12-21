@@ -1,4 +1,4 @@
-import { BARBERS, SERVICES, TIME_SLOTS, type BarberProfile, type ServiceItem } from '../data/portfolioData';
+import type { BarberProfile, ServiceItem } from '../data/portfolioData';
 import { SAAS_API_KEY, SAAS_API_URL, SAAS_SHOP_SLUG, saasIntegrationEnabled, saasUrl } from '../config/saas';
 import type { BookingFormInput, BookingRecord } from '../utils/bookingUtils';
 
@@ -97,13 +97,9 @@ async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
 
 export async function fetchPublicCatalog(): Promise<PublicCatalog> {
   if (!saasIntegrationEnabled) {
-    return {
-      services: SERVICES,
-      barbers: BARBERS,
-      timeSlots: TIME_SLOTS,
-      shopCurrency: 'USD',
-      source: 'local',
-    };
+    // Never fall back to bundled demo services or barbers: the live shop
+    // catalog is the single source of truth for booking.
+    throw new Error('SaaS API URL is not configured.');
   }
   if (!SAAS_SHOP_SLUG) {
     throw new Error('Missing shop slug. Set VITE_SAAS_SHOP_SLUG or open the site with ?shop=<your-shop-slug>.');
