@@ -1,13 +1,14 @@
-import { ABOUT_TEXT } from '../data/portfolioData';
 import { AnimatedText } from './AnimatedText';
 import { ContactButton } from './ContactButton';
 import { FadeIn } from './FadeIn';
+import { useI18n } from '../i18n';
 
 interface AboutSectionProps {
   onOpenBooking: () => void;
 }
 
 export function AboutSection({ onOpenBooking }: AboutSectionProps) {
+  const { t } = useI18n();
   return (
     <section
       id="about"
@@ -112,19 +113,19 @@ export function AboutSection({ onOpenBooking }: AboutSectionProps) {
               className="hero-heading font-black uppercase leading-none tracking-tight text-center"
               style={{ fontSize: 'clamp(3rem, 12vw, 160px)' }}
             >
-              About us
+              {t('About us')}
             </h2>
           </FadeIn>
 
           <AnimatedText
-            text={ABOUT_TEXT}
+            text={t('about.text')}
             className="text-[#D7E2EA] font-medium text-center leading-relaxed max-w-[560px]"
             style={{ fontSize: 'clamp(1rem, 2vw, 1.35rem)' }}
           />
         </div>
 
         <FadeIn delay={0.2} y={20}>
-          <ContactButton label="Book Now" onClick={onOpenBooking} />
+          <ContactButton label={t('Book Now')} onClick={onOpenBooking} />
         </FadeIn>
       </div>
     </section>

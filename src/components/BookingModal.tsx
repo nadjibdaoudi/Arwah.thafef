@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import type { BarberProfile, ServiceItem } from '../data/portfolioData';
+import { useI18n } from '../i18n';
 import {
   fetchSlotAvailability,
   getIntegrationStatus,
@@ -51,7 +52,8 @@ export function BookingModal({
   onCancelBooking,
   onClose,
 }: BookingModalProps) {
-  const upcomingDates = useMemo(() => generateUpcomingDates(new Date(), 7), []);
+  const { t, lang } = useI18n();
+  const upcomingDates = useMemo(() => generateUpcomingDates(new Date(), 7, lang), [lang]);
   const integration = getIntegrationStatus();
 
   const services = catalog?.services ?? [];
@@ -143,7 +145,7 @@ export function BookingModal({
         setRemoteClosed(false);
         setRemoteBarberOff(false);
         setRemoteNoStaff(false);
-        setRemoteError(err?.message || 'Could not load availability from the SaaS.');
+        setRemoteError(err?.message || t('Could not load availability from the SaaS.'));
       });
     return () => { cancelled = true; };
   }, [isOpen, isSaasCatalog, catalog, dateIso, barberId, serviceId, bookings.length]);
@@ -195,11 +197,11 @@ export function BookingModal({
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (integration.enabled && catalog?.source !== 'saas') {
-      setError(catalogError || 'Live booking is not connected for this shop. Please try again later.');
+      setError(catalogError ? t(catalogError) : t('Live booking is not connected for this shop. Please try again later.'));
       return;
     }
     if (!selectedService || !selectedBarber) {
-      setError('Services are still loading. Please try again in a moment.');
+      setError(t('Services are still loading. Please try again in a moment.'));
       return;
     }
     const validationError = validateBookingInput(
@@ -249,7 +251,7 @@ export function BookingModal({
       setCustomerEmail('');
       setNotes('');
     } catch (err: any) {
-      setError(err?.message || 'Could not submit booking. Please try again.');
+      setError(err?.message || t('Could not submit booking. Please try again.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -268,7 +270,7 @@ export function BookingModal({
     try {
       await onCancelBooking(booking.id);
     } catch (err: any) {
-      setManageError(err?.message || 'Could not cancel this booking. Please try again.');
+      setManageError(err?.message || t('Could not cancel this booking. Please try again.'));
     } finally {
       setCancellingId(null);
     }
@@ -290,22 +292,22 @@ export function BookingModal({
         <div className="flex items-start justify-between gap-4 mb-5">
           <div>
             <span className="text-xs uppercase tracking-widest text-[#D7E2EA]/60">
-              Crown Barber · Online Reservations
+              Crown Barber · {t('Online Reservations')}
             </span>
             <h3
               id="booking-modal-title"
               className="text-2xl sm:text-3xl font-bold uppercase tracking-tight mt-1"
             >
-              Book Your Chair
+              {t('Book Your Chair')}
             </h3>
             <p className="text-[11px] text-[#D7E2EA]/55 mt-2 uppercase tracking-wider">
               {integration.enabled
                 ? catalog?.source === 'saas'
-                  ? `Connected to SaaS${integration.shopSlug ? ` · shop: ${integration.shopSlug}` : ''}${catalogLoading ? ' · refreshing…' : ''}`
+                  ? `${t('Connected to SaaS')}${integration.shopSlug ? ` · ${t('shop: {slug}', { slug: integration.shopSlug })}` : ''}${catalogLoading ? ` · ${t('refreshing…')}` : ''}`
                   : catalogLoading
-                    ? `Connecting to SaaS${integration.shopSlug ? ` · shop: ${integration.shopSlug}` : ''}…`
-                    : 'SaaS configured but catalog could not be loaded'
-                : 'Local demo mode (set VITE_SAAS_API_URL and VITE_SAAS_SHOP_SLUG)'}
+                    ? `${t('Connecting to SaaS')}${integration.shopSlug ? ` · ${t('shop: {slug}', { slug: integration.shopSlug })}` : ''}…`
+                    : t('SaaS configured but catalog could not be loaded')
+                : t('Local demo mode (set VITE_SAAS_API_URL and VITE_SAAS_SHOP_SLUG)')}
             </p>
             {catalogError && catalog ? (
               <p className="text-[11px] text-amber-300/90 mt-1 flex items-center gap-2">
@@ -315,7 +317,7 @@ export function BookingModal({
                   onClick={() => void onReloadCatalog()}
                   className="underline underline-offset-2 hover:text-amber-200 cursor-pointer"
                 >
-                  Retry
+                  {t('Retry')}
                 </button>
               </p>
             ) : null}
@@ -324,7 +326,7 @@ export function BookingModal({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close booking dialog"
+            aria-label={t('Close booking dialog')}
             className="w-11 h-11 rounded-full border border-[#D7E2EA]/30 flex items-center justify-center text-[#D7E2EA] hover:bg-[#D7E2EA]/10 transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" aria-hidden="true" />
@@ -334,7 +336,7 @@ export function BookingModal({
         {/* Mode Tabs */}
         <div
           role="tablist"
-          aria-label="Booking sections"
+          aria-label={t('Booking sections')}
           className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-[#15161A] border border-[#D7E2EA]/15 mb-6"
         >
           <button
@@ -348,7 +350,7 @@ export function BookingModal({
                 : 'text-[#D7E2EA]/75 hover:text-[#D7E2EA]'
             }`}
           >
-            Book Appointment
+            {t('Book Appointment')}
           </button>
           <button
             type="button"
@@ -361,7 +363,7 @@ export function BookingModal({
                 : 'text-[#D7E2EA]/75 hover:text-[#D7E2EA]'
             }`}
           >
-            My Bookings ({bookings.length})
+            {t('My Bookings ({count})', { count: bookings.length })}
           </button>
         </div>
 
@@ -369,7 +371,7 @@ export function BookingModal({
           <div className="flex flex-col gap-3">
             {manageError ? (
               <p role="alert" className="text-sm text-rose-400 font-normal">
-                {manageError}
+                {t(manageError)}
               </p>
             ) : null}
             {bookings.length === 0 ? (
@@ -379,14 +381,14 @@ export function BookingModal({
                   aria-hidden="true"
                 />
                 <p className="text-sm text-[#D7E2EA]/70">
-                  You have no upcoming appointments booked yet.
+                  {t('You have no upcoming appointments booked yet.')}
                 </p>
                 <button
                   type="button"
                   onClick={() => setActiveTab('book')}
                   className="mt-1 px-6 py-2.5 rounded-full border border-[#D7E2EA] text-xs uppercase tracking-widest font-medium hover:bg-[#D7E2EA] hover:text-[#0C0C0C] transition-colors cursor-pointer"
                 >
-                  Book a Cut
+                  {t('Book a Cut')}
                 </button>
               </div>
             ) : (
@@ -401,17 +403,22 @@ export function BookingModal({
                       <span aria-hidden="true">·</span>
                       <span>{formatPrice(booking.price, booking.currency ?? currency)}</span>
                       <span aria-hidden="true">·</span>
-                      <span>{booking.durationMinutes} min</span>
+                      <span>{booking.durationMinutes} {t('min')}</span>
                     </div>
                     <h4 className="text-base sm:text-lg font-semibold uppercase tracking-wide">
                       {booking.serviceName}
                     </h4>
                     <p className="text-xs sm:text-sm text-[#D7E2EA]/75">
-                      {booking.barberName} · {booking.dateLabel} at{' '}
-                      {booking.timeSlot}
+                      {booking.barberName === 'Any available barber'
+                        ? t('Any available barber')
+                        : booking.barberName}{' '}
+                      · {booking.dateLabel} {t('at {time}', { time: booking.timeSlot })}
                     </p>
                     <p className="text-xs text-[#D7E2EA]/55">
-                      Guest: {booking.customerName} ({booking.customerPhone})
+                      {t('Guest: {name} ({phone})', {
+                        name: booking.customerName,
+                        phone: booking.customerPhone,
+                      })}
                     </p>
                   </div>
 
@@ -419,11 +426,11 @@ export function BookingModal({
                     type="button"
                     onClick={() => void handleCancelBooking(booking)}
                     disabled={cancellingId === booking.id}
-                    aria-label={`Cancel appointment ${booking.referenceCode}`}
+                    aria-label={t('Cancel appointment {code}', { code: booking.referenceCode })}
                     className="inline-flex items-center gap-2 self-start sm:self-center px-4 py-2 rounded-full border border-rose-400/40 text-xs uppercase tracking-widest text-rose-300 hover:bg-rose-500/15 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                    {cancellingId === booking.id ? 'Cancelling...' : 'Cancel'}
+                    {cancellingId === booking.id ? t('Cancelling...') : t('Cancel')}
                   </button>
                 </div>
               ))
@@ -434,10 +441,10 @@ export function BookingModal({
             <div className="py-10 text-center flex flex-col items-center gap-3 border border-[#D7E2EA]/15 rounded-2xl bg-[#121317] px-4">
               <AlertCircle className="w-8 h-8 text-rose-300/80" aria-hidden="true" />
               <p className="text-sm text-[#D7E2EA]/80">
-                We could not load the live services for this shop.
+                {t('We could not load the live services for this shop.')}
               </p>
               <p role="alert" className="text-xs text-rose-300/80 max-w-md break-words">
-                {catalogError}
+                {t(catalogError)}
               </p>
               <button
                 type="button"
@@ -445,13 +452,13 @@ export function BookingModal({
                 className="mt-1 inline-flex items-center gap-2 px-5 py-2.5 rounded-full border border-[#D7E2EA]/35 text-xs uppercase tracking-widest font-medium hover:bg-[#D7E2EA]/10 transition-colors cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                Try Again
+                {t('Try Again')}
               </button>
             </div>
           ) : (
             <div className="py-12 text-center flex flex-col items-center gap-3">
               <Loader2 className="w-7 h-7 animate-spin text-[#D7E2EA]/70" aria-hidden="true" />
-              <p className="text-sm text-[#D7E2EA]/70">Loading live services…</p>
+              <p className="text-sm text-[#D7E2EA]/70">{t('Loading live services…')}</p>
             </div>
           )
         ) : confirmedBooking ? (
@@ -462,15 +469,15 @@ export function BookingModal({
             />
             <div className="flex flex-col gap-1">
               <span className="text-xs uppercase tracking-widest text-[#D7E2EA]/60 tabular-nums">
-                Ref {confirmedBooking.referenceCode}
+                {t('Ref {code}', { code: confirmedBooking.referenceCode })}
               </span>
               <h4 className="text-xl sm:text-2xl font-semibold uppercase tracking-wide">
-                Appointment Confirmed
+                {t('Appointment Confirmed')}
               </h4>
             </div>
             <div className="w-full max-w-md rounded-2xl border border-[#D7E2EA]/20 bg-[#121317] p-4 text-left text-sm flex flex-col gap-1.5">
               <div className="flex justify-between gap-2">
-                <span className="text-[#D7E2EA]/60">Service</span>
+                <span className="text-[#D7E2EA]/60">{t('Service')}</span>
                 <span className="font-medium">
                   {confirmedBooking.serviceName} ({formatPrice(
                     confirmedBooking.price,
@@ -479,19 +486,21 @@ export function BookingModal({
                 </span>
               </div>
               <div className="flex justify-between gap-2">
-                <span className="text-[#D7E2EA]/60">Barber</span>
+                <span className="text-[#D7E2EA]/60">{t('Barber')}</span>
                 <span className="font-medium">
-                  {confirmedBooking.barberName}
+                  {confirmedBooking.barberName === 'Any available barber'
+                    ? t('Any available barber')
+                    : confirmedBooking.barberName}
                 </span>
               </div>
               <div className="flex justify-between gap-2">
-                <span className="text-[#D7E2EA]/60">When</span>
+                <span className="text-[#D7E2EA]/60">{t('When')}</span>
                 <span className="font-medium tabular-nums">
                   {confirmedBooking.dateLabel} · {confirmedBooking.timeSlot}
                 </span>
               </div>
               <div className="flex justify-between gap-2">
-                <span className="text-[#D7E2EA]/60">Client</span>
+                <span className="text-[#D7E2EA]/60">{t('Client')}</span>
                 <span className="font-medium">
                   {confirmedBooking.customerName}
                 </span>
@@ -503,21 +512,21 @@ export function BookingModal({
                 onClick={() => setActiveTab('manage')}
                 className="px-6 py-2.5 rounded-full border border-[#D7E2EA]/35 text-xs uppercase tracking-widest font-medium hover:bg-[#D7E2EA]/10 transition-colors cursor-pointer"
               >
-                View My Bookings
+                {t('View My Bookings')}
               </button>
               <button
                 type="button"
                 onClick={handleStartAnother}
                 className="px-6 py-2.5 rounded-full border border-[#D7E2EA] text-xs uppercase tracking-widest font-medium hover:bg-[#D7E2EA] hover:text-[#0C0C0C] transition-colors cursor-pointer"
               >
-                Book Another
+                {t('Book Another')}
               </button>
             </div>
           </div>
         ) : !selectedService ? (
           <div className="py-10 text-center border border-[#D7E2EA]/15 rounded-2xl bg-[#121317] px-4">
             <p className="text-sm text-[#D7E2EA]/70">
-              No services are available for online booking yet.
+              {t('No services are available for online booking yet.')}
             </p>
           </div>
         ) : (
@@ -529,7 +538,7 @@ export function BookingModal({
                 className="text-xs uppercase tracking-widest text-[#D7E2EA]/70 flex items-center gap-1.5"
               >
                 <Scissors className="w-3.5 h-3.5" aria-hidden="true" />
-                Select Service
+                {t('Select Service')}
               </label>
               <select
                 id="booking-service"
@@ -540,7 +549,7 @@ export function BookingModal({
                 {services.map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.number} -- {item.name} ({formatPrice(item.price, currency)} ·{' '}
-                    {item.durationMinutes} min)
+                    {item.durationMinutes} {t('min')})
                   </option>
                 ))}
               </select>
@@ -549,7 +558,7 @@ export function BookingModal({
             {/* Barber Selection */}
             <div className="flex flex-col gap-2">
               <span className="text-xs uppercase tracking-widest text-[#D7E2EA]/70">
-                Choose Barber
+                {t('Choose Barber')}
               </span>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 {selectableBarbers.map((barber) => {
@@ -567,10 +576,11 @@ export function BookingModal({
                       }`}
                     >
                       <div className="text-sm font-semibold uppercase tracking-wide">
-                        {barber.name}
+                        {barber.id === '' ? t(barber.name) : barber.name}
                       </div>
                       <div className="text-xs text-[#D7E2EA]/65 mt-0.5">
-                        {barber.specialty} · {barber.experience}
+                        {barber.id === '' ? t(barber.specialty) : barber.specialty} ·{' '}
+                        {t(barber.experience)}
                       </div>
                     </button>
                   );
@@ -582,7 +592,7 @@ export function BookingModal({
             <div className="flex flex-col gap-2">
               <span className="text-xs uppercase tracking-widest text-[#D7E2EA]/70 flex items-center gap-1.5">
                 <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
-                Pick a Date
+                {t('Pick a Date')}
               </span>
               <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
                 {upcomingDates.map((d) => {
@@ -615,27 +625,27 @@ export function BookingModal({
             <div className="flex flex-col gap-2">
               <span className="text-xs uppercase tracking-widest text-[#D7E2EA]/70 flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5" aria-hidden="true" />
-                Available Times
+                {t('Available Times')}
               </span>
               {remoteError ? (
                 <p className="text-sm text-red-300/80 rounded-2xl border border-red-300/20 bg-[#121317] px-4 py-3">
-                  {remoteError}
+                  {t(remoteError)}
                 </p>
               ) : remoteClosed ? (
                 <p className="text-sm text-[#D7E2EA]/60 rounded-2xl border border-[#D7E2EA]/15 bg-[#121317] px-4 py-3">
-                  The shop is closed on the selected day. Please pick another date.
+                  {t('The shop is closed on the selected day. Please pick another date.')}
                 </p>
               ) : remoteNoStaff ? (
                 <p className="text-sm text-[#D7E2EA]/60 rounded-2xl border border-[#D7E2EA]/15 bg-[#121317] px-4 py-3">
-                  No barber is assigned to this service. Please choose another service.
+                  {t('No barber is assigned to this service. Please choose another service.')}
                 </p>
               ) : remoteBarberOff ? (
                 <p className="text-sm text-[#D7E2EA]/60 rounded-2xl border border-[#D7E2EA]/15 bg-[#121317] px-4 py-3">
-                  This barber is off on the selected day. Choose another barber or date.
+                  {t('This barber is off on the selected day. Choose another barber or date.')}
                 </p>
               ) : slotAvailability.length === 0 ? (
                 <p className="text-sm text-[#D7E2EA]/60 rounded-2xl border border-[#D7E2EA]/15 bg-[#121317] px-4 py-3">
-                  No times are available for this service on the selected day.
+                  {t('No times are available for this service on the selected day.')}
                 </p>
               ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -671,14 +681,14 @@ export function BookingModal({
                   htmlFor="booking-name"
                   className="text-xs uppercase tracking-widest text-[#D7E2EA]/70"
                 >
-                  Full Name
+                  {t('Full Name')}
                 </label>
                 <input
                   id="booking-name"
                   type="text"
                   value={customerName}
                   onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder="Karim Mansour"
+                  placeholder={t('Karim Mansour')}
                   className="w-full rounded-2xl bg-[#15161A] border border-[#D7E2EA]/20 px-4 py-3 text-sm text-[#D7E2EA] placeholder:text-[#D7E2EA]/35 focus:outline-none focus:border-[#D7E2EA]"
                 />
               </div>
@@ -688,7 +698,7 @@ export function BookingModal({
                   htmlFor="booking-phone"
                   className="text-xs uppercase tracking-widest text-[#D7E2EA]/70"
                 >
-                  Phone Number
+                  {t('Phone Number')}
                 </label>
                 <input
                   id="booking-phone"
@@ -707,7 +717,7 @@ export function BookingModal({
                   htmlFor="booking-email"
                   className="text-xs uppercase tracking-widest text-[#D7E2EA]/70"
                 >
-                  Email (Optional)
+                  {t('Email (Optional)')}
                 </label>
                 <input
                   id="booking-email"
@@ -724,14 +734,14 @@ export function BookingModal({
                   htmlFor="booking-notes"
                   className="text-xs uppercase tracking-widest text-[#D7E2EA]/70"
                 >
-                  Notes (Optional)
+                  {t('Notes (Optional)')}
                 </label>
                 <input
                   id="booking-notes"
                   type="text"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Mid skin fade, textured top"
+                  placeholder={t('Mid skin fade, textured top')}
                   className="w-full rounded-2xl bg-[#15161A] border border-[#D7E2EA]/20 px-4 py-3 text-sm text-[#D7E2EA] placeholder:text-[#D7E2EA]/35 focus:outline-none focus:border-[#D7E2EA]"
                 />
               </div>
@@ -745,8 +755,8 @@ export function BookingModal({
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#D7E2EA]/15">
               <div className="text-xs sm:text-sm text-[#D7E2EA]/75 tabular-nums">
-                Total: <strong className="text-[#D7E2EA]">{formatPrice(selectedService.price, currency)}</strong> ·{' '}
-                {selectedService.durationMinutes} min
+                {t('Total:')} <strong className="text-[#D7E2EA]">{formatPrice(selectedService.price, currency)}</strong> ·{' '}
+                {selectedService.durationMinutes} {t('min')}
               </div>
 
               <div className="flex items-center gap-3 ml-auto">
@@ -755,7 +765,7 @@ export function BookingModal({
                   onClick={onClose}
                   className="px-6 py-3 rounded-full border border-[#D7E2EA]/25 text-xs uppercase tracking-widest text-[#D7E2EA]/80 hover:bg-[#D7E2EA]/10 transition-colors cursor-pointer"
                 >
-                  Cancel
+                  {t('Cancel')}
                 </button>
                 <button
                   type="submit"
@@ -768,7 +778,7 @@ export function BookingModal({
                     outlineOffset: '-3px',
                   }}
                 >
-                  {isSubmitting ? 'Booking...' : 'Confirm Booking'}
+                  {isSubmitting ? t('Booking...') : t('Confirm Booking')}
                 </button>
               </div>
             </div>

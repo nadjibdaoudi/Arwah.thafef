@@ -153,3 +153,10 @@ test('formatPrice uses a dollar sign for USD and the code for other currencies',
   assert.equal(formatPrice(40, 'DZD'), '40 DZD');
   assert.equal(formatPrice(40, 'eur'), '40 EUR');
 });
+
+
+test('generateUpcomingDates localizes Arabic labels', () => {
+  const dates = generateUpcomingDates(new Date(2026, 11, 9), 2, 'ar');
+  assert.equal(dates[0].weekday, 'اليوم');
+  assert.match(dates[1].weekday, /[\u0600-\u06FF]/);
+});

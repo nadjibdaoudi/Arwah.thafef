@@ -3,6 +3,7 @@ import { ContactButton } from './ContactButton';
 import { FadeIn } from './FadeIn';
 import { Magnet } from './Magnet';
 import { ResilientImage } from './ResilientImage';
+import { useI18n } from '../i18n';
 
 interface HeroSectionProps {
   onOpenBooking: () => void;
@@ -13,6 +14,7 @@ export function HeroSection({
   onOpenBooking,
   disableMagnet = false,
 }: HeroSectionProps) {
+  const { t } = useI18n();
   return (
     <section
       className="relative h-screen min-h-[640px] flex flex-col justify-between bg-[#0C0C0C]"
@@ -21,33 +23,33 @@ export function HeroSection({
       {/* Top Navigation */}
       <FadeIn delay={0} y={-20} as="header" className="relative z-20">
         <nav
-          aria-label="Primary navigation"
+          aria-label={t('Primary navigation')}
           className="flex items-center justify-between px-6 md:px-10 pt-6 md:pt-8"
         >
           <a
             href="#about"
             className="text-[#D7E2EA] font-medium uppercase tracking-wider text-sm md:text-lg lg:text-[1.4rem] whitespace-nowrap shrink-0 hover:opacity-70 transition-opacity duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D7E2EA] rounded-sm"
           >
-            About
+            {t('About')}
           </a>
           <a
             href="#services"
             className="text-[#D7E2EA] font-medium uppercase tracking-wider text-sm md:text-lg lg:text-[1.4rem] whitespace-nowrap shrink-0 hover:opacity-70 transition-opacity duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D7E2EA] rounded-sm"
           >
-            Prices
+            {t('Prices')}
           </a>
           <a
             href="#projects"
             className="text-[#D7E2EA] font-medium uppercase tracking-wider text-sm md:text-lg lg:text-[1.4rem] whitespace-nowrap shrink-0 hover:opacity-70 transition-opacity duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D7E2EA] rounded-sm"
           >
-            Gallery
+            {t('Gallery')}
           </a>
           <button
             type="button"
             onClick={onOpenBooking}
             className="text-[#D7E2EA] font-medium uppercase tracking-wider text-sm md:text-lg lg:text-[1.4rem] whitespace-nowrap shrink-0 hover:opacity-70 transition-opacity duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D7E2EA] rounded-sm"
           >
-            Book Now
+            {t('Book Now')}
           </button>
         </nav>
       </FadeIn>
@@ -74,7 +76,7 @@ export function HeroSection({
           >
             <ResilientImage
               src={HERO_PORTRAIT_URL}
-              alt="Crown Barber master barber portrait"
+              alt={t('Crown Barber master barber portrait')}
               className="w-full h-auto object-contain select-none [mask-image:radial-gradient(ellipse_at_center,black_62%,transparent_96%)]"
               draggable={false}
             />
@@ -89,12 +91,12 @@ export function HeroSection({
             className="text-[#D7E2EA] font-light uppercase tracking-wide leading-snug max-w-[170px] sm:max-w-[240px] md:max-w-[280px]"
             style={{ fontSize: 'clamp(0.75rem, 1.4vw, 1.5rem)' }}
           >
-            a men&apos;s barbershop crafted for sharp cuts and effortless online booking
+            {t("a men's barbershop crafted for sharp cuts and effortless online booking")}
           </p>
         </FadeIn>
 
         <FadeIn delay={0.5} y={20}>
-          <ContactButton label="Book Now" onClick={onOpenBooking} />
+          <ContactButton label={t('Book Now')} onClick={onOpenBooking} />
         </FadeIn>
       </div>
     </section>

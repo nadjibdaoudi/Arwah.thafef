@@ -8,6 +8,7 @@ import {
   calculateMarqueeTransforms,
 } from '../utils/portfolioMath';
 import { ResilientImage } from './ResilientImage';
+import { useI18n } from '../i18n';
 
 const row1Tripled = [
   ...MARQUEE_ROW_1_IMAGES,
@@ -21,6 +22,7 @@ const row2Tripled = [
 ];
 
 export function MarqueeSection() {
+  const { t } = useI18n();
   const sectionRef = useRef<HTMLElement>(null);
   const [offset, setOffset] = useState(0);
 
@@ -65,7 +67,7 @@ export function MarqueeSection() {
   return (
     <section
       ref={sectionRef}
-      aria-label="Barbershop Cuts and Craft Showcase"
+      aria-label={t('Barbershop Cuts and Craft Showcase')}
       className="bg-[#0C0C0C] pt-24 sm:pt-32 md:pt-40 pb-10 overflow-hidden"
     >
       <div className="flex flex-col gap-3">

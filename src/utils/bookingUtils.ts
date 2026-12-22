@@ -79,8 +79,10 @@ export function isUuid(value: string): boolean {
 
 export function generateUpcomingDates(
   baseDate: Date = new Date(),
-  count = 7
+  count = 7,
+  lang: 'en' | 'ar' = 'en'
 ): DateOption[] {
+  const locale = lang === 'ar' ? 'ar' : 'en-US';
   const options: DateOption[] = [];
   for (let i = 0; i < count; i++) {
     const d = new Date(
@@ -91,13 +93,15 @@ export function generateUpcomingDates(
     const iso = formatIsoDate(d);
     const weekday =
       i === 0
-        ? 'Today'
-        : d.toLocaleDateString('en-US', { weekday: 'short' });
-    const dayLabel = d.toLocaleDateString('en-US', {
+        ? lang === 'ar'
+          ? 'اليوم'
+          : 'Today'
+        : d.toLocaleDateString(locale, { weekday: 'short' });
+    const dayLabel = d.toLocaleDateString(locale, {
       month: 'short',
       day: 'numeric',
     });
-    const fullLabel = d.toLocaleDateString('en-US', {
+    const fullLabel = d.toLocaleDateString(locale, {
       weekday: 'long',
       month: 'short',
       day: 'numeric',

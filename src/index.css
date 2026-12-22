@@ -27,3 +27,17 @@
   background-clip: text;
   -webkit-text-fill-color: transparent;
 }
+
+/* Arabic typography: keep connected script letters and native system fonts. */
+html[dir='rtl'],
+html[dir='rtl'] body {
+  font-family: 'Tajawal', 'Cairo', 'Noto Sans Arabic', 'Segoe UI', Tahoma, sans-serif;
+}
+
+html[dir='rtl'] * {
+  letter-spacing: 0 !important;
+}
+
+html[dir='rtl'] .hero-heading {
+  font-family: 'Tajawal', 'Cairo', 'Noto Sans Arabic', 'Segoe UI', Tahoma, sans-serif;
+}

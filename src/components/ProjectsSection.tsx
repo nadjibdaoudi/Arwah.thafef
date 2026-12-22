@@ -5,6 +5,7 @@ import { calculateCardTargetScale } from '../utils/portfolioMath';
 import { FadeIn } from './FadeIn';
 import { LiveProjectButton } from './LiveProjectButton';
 import { ResilientImage } from './ResilientImage';
+import { localizeStyleLook, useI18n } from '../i18n';
 
 interface StyleCardProps {
   styleLook: StyleLookItem;
@@ -23,6 +24,8 @@ function StyleCard({
   targetScale,
   onSelectStyle,
 }: StyleCardProps) {
+  const { t, lang } = useI18n();
+  const display = localizeStyleLook(styleLook, lang);
   const scale = useTransform(progress, range, [1, targetScale]);
 
   return (
@@ -46,20 +49,20 @@ function StyleCard({
 
             <div className="flex flex-col gap-1 min-w-0">
               <div className="flex items-center gap-2 text-[#D7E2EA]/70 text-xs sm:text-sm uppercase tracking-widest font-light">
-                <span>{styleLook.category}</span>
+                <span>{display.category}</span>
                 <span aria-hidden="true">·</span>
-                <span className="tabular-nums">{styleLook.durationLabel}</span>
+                <span className="tabular-nums">{display.durationLabel}</span>
               </div>
               <h3 className="text-[#D7E2EA] font-medium uppercase tracking-wide text-xl sm:text-3xl md:text-4xl leading-tight truncate">
-                {styleLook.name}
+                {display.name}
               </h3>
             </div>
           </div>
 
           <div className="shrink-0 self-start sm:self-center">
             <LiveProjectButton
-              label="View Style"
-              projectName={styleLook.name}
+              label={t('View Style')}
+              projectName={display.name}
               onClick={() => onSelectStyle(styleLook)}
             />
           </div>
@@ -71,14 +74,14 @@ function StyleCard({
           <div className="w-full md:w-[40%] flex flex-col gap-3 sm:gap-4">
             <ResilientImage
               src={styleLook.col1Images[0]}
-              alt={`${styleLook.name} barber detail 1`}
+              alt={`${display.name} barber detail 1`}
               style={{ height: 'clamp(120px, 14vw, 200px)' }}
               className="w-full object-cover rounded-[28px] sm:rounded-[38px] md:rounded-[48px]"
               loading="lazy"
             />
             <ResilientImage
               src={styleLook.col1Images[1]}
-              alt={`${styleLook.name} barber detail 2`}
+              alt={`${display.name} barber detail 2`}
               style={{ height: 'clamp(150px, 19vw, 290px)' }}
               className="w-full object-cover rounded-[28px] sm:rounded-[38px] md:rounded-[48px]"
               loading="lazy"
@@ -89,7 +92,7 @@ function StyleCard({
           <div className="w-full md:w-[60%] relative min-h-[210px]">
             <ResilientImage
               src={styleLook.col2Image}
-              alt={`${styleLook.name} signature look`}
+              alt={`${display.name} signature look`}
               className="w-full h-[210px] md:absolute md:inset-0 md:h-full object-cover object-top rounded-[28px] sm:rounded-[38px] md:rounded-[48px]"
               loading="lazy"
             />
@@ -105,6 +108,7 @@ interface ProjectsSectionProps {
 }
 
 export function ProjectsSection({ onSelectProject }: ProjectsSectionProps) {
+  const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement>(null);
 
   const { scrollYProgress } = useScroll({
@@ -123,7 +127,7 @@ export function ProjectsSection({ onSelectProject }: ProjectsSectionProps) {
             className="hero-heading font-black uppercase text-center leading-none tracking-tight mb-16 sm:mb-20 md:mb-28"
             style={{ fontSize: 'clamp(3rem, 12vw, 160px)' }}
           >
-            Styles
+            {t('Styles')}
           </h2>
         </FadeIn>
 

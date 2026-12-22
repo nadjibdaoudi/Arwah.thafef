@@ -1,6 +1,7 @@
 import type { ServiceItem } from '../data/portfolioData';
 import { formatPrice } from '../utils/bookingUtils';
 import { FadeIn } from './FadeIn';
+import { useI18n } from '../i18n';
 
 interface ServicesSectionProps {
   services: ServiceItem[];
@@ -19,6 +20,7 @@ export function ServicesSection({
   onRetry,
   onBookService,
 }: ServicesSectionProps) {
+  const { t } = useI18n();
   return (
     <section
       id="services"
@@ -30,7 +32,7 @@ export function ServicesSection({
             className="text-[#0C0C0C] font-black uppercase text-center leading-none tracking-tight mb-16 sm:mb-20 md:mb-28"
             style={{ fontSize: 'clamp(3rem, 12vw, 160px)' }}
           >
-            Services
+            {t('Services')}
           </h2>
         </FadeIn>
 
@@ -39,12 +41,12 @@ export function ServicesSection({
             <div className="py-12 text-center border-t border-[rgba(12,12,12,0.15)]">
               {loading ? (
                 <p className="text-sm uppercase tracking-widest text-[#0C0C0C]/50 animate-pulse">
-                  Loading live services…
+                  {t('Loading live services…')}
                 </p>
               ) : error ? (
                 <div className="flex flex-col items-center gap-4">
                   <p className="text-sm text-[#0C0C0C]/70">
-                    Could not load the shop services right now.
+                    {t('Could not load the shop services right now.')}
                   </p>
                   {onRetry ? (
                     <button
@@ -52,13 +54,13 @@ export function ServicesSection({
                       onClick={onRetry}
                       className="px-6 py-2.5 rounded-full border border-[#0C0C0C]/40 text-xs uppercase tracking-widest font-medium hover:bg-[#0C0C0C] hover:text-white transition-colors cursor-pointer"
                     >
-                      Try Again
+                      {t('Try Again')}
                     </button>
                   ) : null}
                 </div>
               ) : (
                 <p className="text-sm uppercase tracking-widest text-[#0C0C0C]/50">
-                  No services are available for online booking yet.
+                  {t('No services are available for online booking yet.')}
                 </p>
               )}
             </div>
@@ -88,7 +90,7 @@ export function ServicesSection({
                     </h3>
 
                     <span className="text-sm sm:text-base font-medium uppercase tracking-wider text-[#0C0C0C] tabular-nums whitespace-nowrap">
-                      {formatPrice(service.price, currency)} · {service.durationMinutes} min
+                      {formatPrice(service.price, currency)} · {service.durationMinutes} {t('min')}
                     </span>
                   </div>
 
@@ -105,7 +107,7 @@ export function ServicesSection({
                       onClick={() => onBookService(service)}
                       className="text-xs sm:text-sm font-medium uppercase tracking-widest text-[#0C0C0C] underline underline-offset-4 hover:opacity-60 transition-opacity cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0C0C0C] rounded-sm"
                     >
-                      Book {service.name}
+                      {t('Book {name}', { name: service.name })}
                     </button>
                   </div>
                 </div>
