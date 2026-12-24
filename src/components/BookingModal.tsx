@@ -300,7 +300,7 @@ export function BookingModal({
                 />
               ) : null}
               <span className="text-xs uppercase tracking-widest text-[#D7E2EA]/60">
-                {catalog?.shopName || 'Crown Barber'} · {t('Online Reservations')}
+                {(catalog?.shopLogoUrl ? catalog.shopName : '') || 'Crown Barber'} · {t('Online Reservations')}
               </span>
             </div>
             <h3

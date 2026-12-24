@@ -62,7 +62,7 @@ export function HeroSection({
       <div className="overflow-hidden mt-6 sm:mt-4 md:-mt-3 px-2 sm:px-4 relative z-0">
         <FadeIn delay={0.15} y={40}>
           <h1 className="hero-heading font-black uppercase tracking-tight leading-none whitespace-nowrap w-full text-center text-[11.5vw] sm:text-[12vw] md:text-[12.2vw] lg:text-[12.5vw] select-none">
-            {shopName || 'Crown Barber'}
+            {shopLogoUrl ? shopName || 'Crown Barber' : 'Crown Barber'}
           </h1>
         </FadeIn>
       </div>
