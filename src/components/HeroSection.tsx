@@ -79,9 +79,21 @@ export function HeroSection({
             className="w-full"
           >
             <ResilientImage
-              src={HERO_PORTRAIT_URL}
-              alt={shopName ? `${shopName} master barber portrait` : t('Crown Barber master barber portrait')}
-              className="w-full h-auto object-contain select-none [mask-image:radial-gradient(ellipse_at_center,black_62%,transparent_96%)]"
+              src={shopLogoUrl || HERO_PORTRAIT_URL}
+              alt={
+                shopLogoUrl
+                  ? shopName
+                    ? `${shopName} logo`
+                    : t('Shop logo')
+                  : shopName
+                    ? `${shopName} master barber portrait`
+                    : t('Crown Barber master barber portrait')
+              }
+              className={
+                shopLogoUrl
+                  ? "w-full h-auto max-h-[46vh] object-contain select-none drop-shadow-[0_20px_50px_rgba(0,0,0,0.55)]"
+                  : "w-full h-auto object-contain select-none [mask-image:radial-gradient(ellipse_at_center,black_62%,transparent_96%)]"
+              }
               draggable={false}
             />
           </Magnet>
@@ -91,21 +103,12 @@ export function HeroSection({
       {/* Bottom Bar */}
       <div className="relative z-20 flex justify-between items-end gap-4 px-6 md:px-10 pb-7 sm:pb-8 md:pb-10 mt-auto">
         <FadeIn delay={0.35} y={20}>
-          <div className="flex items-center gap-3">
-            {shopLogoUrl ? (
-              <img
-                src={shopLogoUrl}
-                alt={shopName ? `${shopName} logo` : t('Shop logo')}
-                className="h-10 w-10 sm:h-12 sm:w-12 shrink-0 rounded-full border border-[#D7E2EA]/30 object-cover shadow-lg"
-              />
-            ) : null}
-            <p
-              className="text-[#D7E2EA] font-light uppercase tracking-wide leading-snug max-w-[170px] sm:max-w-[240px] md:max-w-[280px]"
-              style={{ fontSize: 'clamp(0.75rem, 1.4vw, 1.5rem)' }}
-            >
-              {t("a men's barbershop crafted for sharp cuts and effortless online booking")}
-            </p>
-          </div>
+          <p
+            className="text-[#D7E2EA] font-light uppercase tracking-wide leading-snug max-w-[170px] sm:max-w-[240px] md:max-w-[280px]"
+            style={{ fontSize: 'clamp(0.75rem, 1.4vw, 1.5rem)' }}
+          >
+            {t("a men's barbershop crafted for sharp cuts and effortless online booking")}
+          </p>
         </FadeIn>
 
         <FadeIn delay={0.5} y={20}>
