@@ -5,6 +5,7 @@ import type { BookingFormInput, BookingRecord } from '../utils/bookingUtils';
 export interface PublicCatalog {
   shopName?: string;
   shopCurrency?: string;
+  shopLogoUrl?: string;
   services: ServiceItem[];
   barbers: BarberProfile[];
   timeSlots: string[];
@@ -132,6 +133,9 @@ export async function fetchPublicCatalog(): Promise<PublicCatalog> {
   const shopCurrency = shopMeta && typeof shopMeta === 'object'
     ? String((shopMeta as AnyRecord).currency || '').trim()
     : '';
+  const shopLogoUrl = shopMeta && typeof shopMeta === 'object'
+    ? String((shopMeta as AnyRecord).logo_url || (shopMeta as AnyRecord).logoUrl || '').trim()
+    : '';
 
   const anyBarber: BarberProfile = {
     id: '',
@@ -144,6 +148,7 @@ export async function fetchPublicCatalog(): Promise<PublicCatalog> {
   return {
     shopName: shopName || undefined,
     shopCurrency: shopCurrency || undefined,
+    shopLogoUrl: shopLogoUrl || undefined,
     services,
     barbers: [anyBarber, ...barbers.filter((barber) => barber.id !== '')],
     // Slots must come from the shop; never invent a local grid in SaaS mode.

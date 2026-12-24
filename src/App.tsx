@@ -132,6 +132,8 @@ export default function App() {
         <HeroSection
           onOpenBooking={() => handleOpenBooking()}
           disableMagnet={bookingOpen || Boolean(selectedStyle)}
+          shopLogoUrl={catalog?.shopLogoUrl}
+          shopName={catalog?.shopName}
         />
         <MarqueeSection />
         <AboutSection onOpenBooking={() => handleOpenBooking()} />

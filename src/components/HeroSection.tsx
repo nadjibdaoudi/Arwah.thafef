@@ -8,11 +8,15 @@ import { useI18n } from '../i18n';
 interface HeroSectionProps {
   onOpenBooking: () => void;
   disableMagnet?: boolean;
+  shopLogoUrl?: string;
+  shopName?: string;
 }
 
 export function HeroSection({
   onOpenBooking,
   disableMagnet = false,
+  shopLogoUrl,
+  shopName,
 }: HeroSectionProps) {
   const { t } = useI18n();
   return (
@@ -58,7 +62,7 @@ export function HeroSection({
       <div className="overflow-hidden mt-6 sm:mt-4 md:-mt-3 px-2 sm:px-4 relative z-0">
         <FadeIn delay={0.15} y={40}>
           <h1 className="hero-heading font-black uppercase tracking-tight leading-none whitespace-nowrap w-full text-center text-[11.5vw] sm:text-[12vw] md:text-[12.2vw] lg:text-[12.5vw] select-none">
-            Crown Barber
+            {shopName || 'Crown Barber'}
           </h1>
         </FadeIn>
       </div>
@@ -76,7 +80,7 @@ export function HeroSection({
           >
             <ResilientImage
               src={HERO_PORTRAIT_URL}
-              alt={t('Crown Barber master barber portrait')}
+              alt={shopName ? `${shopName} master barber portrait` : t('Crown Barber master barber portrait')}
               className="w-full h-auto object-contain select-none [mask-image:radial-gradient(ellipse_at_center,black_62%,transparent_96%)]"
               draggable={false}
             />
@@ -87,12 +91,21 @@ export function HeroSection({
       {/* Bottom Bar */}
       <div className="relative z-20 flex justify-between items-end gap-4 px-6 md:px-10 pb-7 sm:pb-8 md:pb-10 mt-auto">
         <FadeIn delay={0.35} y={20}>
-          <p
-            className="text-[#D7E2EA] font-light uppercase tracking-wide leading-snug max-w-[170px] sm:max-w-[240px] md:max-w-[280px]"
-            style={{ fontSize: 'clamp(0.75rem, 1.4vw, 1.5rem)' }}
-          >
-            {t("a men's barbershop crafted for sharp cuts and effortless online booking")}
-          </p>
+          <div className="flex items-center gap-3">
+            {shopLogoUrl ? (
+              <img
+                src={shopLogoUrl}
+                alt={shopName ? `${shopName} logo` : t('Shop logo')}
+                className="h-10 w-10 sm:h-12 sm:w-12 shrink-0 rounded-full border border-[#D7E2EA]/30 object-cover shadow-lg"
+              />
+            ) : null}
+            <p
+              className="text-[#D7E2EA] font-light uppercase tracking-wide leading-snug max-w-[170px] sm:max-w-[240px] md:max-w-[280px]"
+              style={{ fontSize: 'clamp(0.75rem, 1.4vw, 1.5rem)' }}
+            >
+              {t("a men's barbershop crafted for sharp cuts and effortless online booking")}
+            </p>
+          </div>
         </FadeIn>
 
         <FadeIn delay={0.5} y={20}>

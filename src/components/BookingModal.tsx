@@ -291,9 +291,18 @@ export function BookingModal({
         {/* Header */}
         <div className="flex items-start justify-between gap-4 mb-5">
           <div>
-            <span className="text-xs uppercase tracking-widest text-[#D7E2EA]/60">
-              Crown Barber · {t('Online Reservations')}
-            </span>
+            <div className="flex items-center gap-2">
+              {catalog?.shopLogoUrl ? (
+                <img
+                  src={catalog.shopLogoUrl}
+                  alt={catalog.shopName ? `${catalog.shopName} logo` : t('Shop logo')}
+                  className="h-6 w-6 rounded-full border border-[#D7E2EA]/30 object-cover"
+                />
+              ) : null}
+              <span className="text-xs uppercase tracking-widest text-[#D7E2EA]/60">
+                {catalog?.shopName || 'Crown Barber'} · {t('Online Reservations')}
+              </span>
+            </div>
             <h3
               id="booking-modal-title"
               className="text-2xl sm:text-3xl font-bold uppercase tracking-tight mt-1"

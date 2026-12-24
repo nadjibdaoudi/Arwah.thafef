@@ -23,6 +23,7 @@ const AR: Record<string, string> = {
   "a men's barbershop crafted for sharp cuts and effortless online booking":
     'صالون حلاقة رجالي مصمم لقصّات حادة وحجز سهل عبر الإنترنت',
   'Crown Barber master barber portrait': 'صورة الحلاق الرئيسي في كراون باربر',
+  'Shop logo': 'شعار المتجر',
   'Barbershop Cuts and Craft Showcase': 'معرض قصّات وحرفية الصالون',
 
   // About
