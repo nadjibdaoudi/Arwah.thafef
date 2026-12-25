@@ -60,12 +60,8 @@ export function ProjectModal({
               <span>{project.number}</span>
               <span aria-hidden="true">·</span>
               <span>{display.category}</span>
-              {display.durationLabel ? (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="tabular-nums">{display.durationLabel}</span>
-                </>
-              ) : null}
+              <span aria-hidden="true">·</span>
+              <span className="tabular-nums">{display.durationLabel || '—'}</span>
             </div>
             <h3
               id="style-modal-title"

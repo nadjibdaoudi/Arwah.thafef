@@ -50,12 +50,8 @@ function StyleCard({
             <div className="flex flex-col gap-1 min-w-0">
               <div className="flex items-center gap-2 text-[#D7E2EA]/70 text-xs sm:text-sm uppercase tracking-widest font-light">
                 <span>{display.category}</span>
-                {display.durationLabel ? (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span className="tabular-nums">{display.durationLabel}</span>
-                  </>
-                ) : null}
+                <span aria-hidden="true">·</span>
+                <span className="tabular-nums">{display.durationLabel || '—'}</span>
               </div>
               <h3 className="text-[#D7E2EA] font-medium uppercase tracking-wide text-xl sm:text-3xl md:text-4xl leading-tight truncate">
                 {display.name}
