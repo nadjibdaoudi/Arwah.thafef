@@ -10,6 +10,7 @@ export interface PublicCatalog {
   shopName?: string;
   shopCurrency?: string;
   shopLogoUrl?: string;
+  shopAboutText?: string;
   services: ServiceItem[];
   barbers: BarberProfile[];
   styles: StyleLookItem[];
@@ -196,6 +197,9 @@ export async function fetchPublicCatalog(): Promise<PublicCatalog> {
   const shopLogoUrl = shopMeta && typeof shopMeta === 'object'
     ? String((shopMeta as AnyRecord).logo_url || (shopMeta as AnyRecord).logoUrl || '').trim()
     : '';
+  const shopAboutText = shopMeta && typeof shopMeta === 'object'
+    ? String((shopMeta as AnyRecord).about_text || (shopMeta as AnyRecord).aboutText || '').trim()
+    : '';
 
   const stylesRoot = stylesOutcome.ok ? stylesOutcome.value : null;
   const stylesShopMeta = stylesRoot && typeof stylesRoot === 'object'
@@ -231,6 +235,7 @@ export async function fetchPublicCatalog(): Promise<PublicCatalog> {
     shopName: shopName || undefined,
     shopCurrency: shopCurrency || undefined,
     shopLogoUrl: shopLogoUrl || undefined,
+    shopAboutText: shopAboutText || undefined,
     services,
     barbers: [anyBarber, ...barbers.filter((barber) => barber.id !== '')],
     // Styles come only from this shop's gallery; never fall back to shared demo looks.

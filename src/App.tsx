@@ -144,7 +144,10 @@ export default function App() {
           shopName={catalog?.shopName}
         />
         <MarqueeSection />
-        <AboutSection onOpenBooking={() => handleOpenBooking()} />
+        <AboutSection
+          onOpenBooking={() => handleOpenBooking()}
+          aboutText={catalog?.shopAboutText}
+        />
         <ServicesSection
           services={catalog?.services ?? []}
           currency={catalog?.shopCurrency}

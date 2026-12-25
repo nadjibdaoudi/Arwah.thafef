@@ -5,10 +5,12 @@ import { useI18n } from '../i18n';
 
 interface AboutSectionProps {
   onOpenBooking: () => void;
+  aboutText?: string;
 }
 
-export function AboutSection({ onOpenBooking }: AboutSectionProps) {
+export function AboutSection({ onOpenBooking, aboutText }: AboutSectionProps) {
   const { t } = useI18n();
+  const aboutCopy = aboutText?.trim() ? aboutText.trim() : t('about.text');
   return (
     <section
       id="about"
@@ -118,7 +120,7 @@ export function AboutSection({ onOpenBooking }: AboutSectionProps) {
           </FadeIn>
 
           <AnimatedText
-            text={t('about.text')}
+            text={aboutCopy}
             className="text-[#D7E2EA] font-medium text-center leading-relaxed max-w-[560px]"
             style={{ fontSize: 'clamp(1rem, 2vw, 1.35rem)' }}
           />
