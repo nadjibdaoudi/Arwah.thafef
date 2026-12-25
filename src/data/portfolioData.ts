@@ -16,6 +16,8 @@ export interface BarberProfile {
 }
 
 export interface StyleLookItem {
+  id?: string;
+  source?: 'local' | 'saas';
   number: string;
   category: 'Signature' | 'Ritual' | 'Grooming';
   name: string;

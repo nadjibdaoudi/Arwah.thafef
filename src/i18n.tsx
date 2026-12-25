@@ -52,6 +52,11 @@ const AR: Record<string, string> = {
   'Previous style photo': 'الصورة السابقة للإطلالة',
   'Next style photo': 'الصورة التالية للإطلالة',
   'View look photo {n}': 'عرض صورة الإطلالة {n}',
+  'Loading style looks…': 'جارٍ تحميل الإطلالات…',
+  'No style looks are available for this shop yet.':
+    'لا توجد إطلالات متاحة لهذا المتجر بعد.',
+  'Could not load the shop style gallery right now.':
+    'تعذّر تحميل معرض إطلالات المتجر حاليًا.',
 
   // Booking modal
   'Close booking dialog': 'إغلاق نافذة الحجز',
@@ -291,6 +296,18 @@ const STYLE_TRANSLATIONS_AR: Record<
 };
 
 export function localizeStyleLook(styleLook: StyleLookItem, lang: Language): StyleLookItem {
+  // Live shop looks are entered by the shop owner, so their name and summary
+  // are shown as written. Only the fixed category label and duration unit are
+  // translated. Bundled demo looks keep their curated Arabic translations.
+  if (styleLook.source === 'saas') {
+    if (lang !== 'ar') return styleLook;
+    const category = AR[styleLook.category] ?? styleLook.category;
+    return {
+      ...styleLook,
+      category: category as StyleLookItem['category'],
+      durationLabel: styleLook.durationLabel.replace(/\bmin\b/, 'دقيقة'),
+    };
+  }
   if (lang !== 'ar') return styleLook;
   const tr = STYLE_TRANSLATIONS_AR[styleLook.number];
   if (!tr) return styleLook;

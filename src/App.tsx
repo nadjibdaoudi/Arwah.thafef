@@ -7,7 +7,7 @@ import { MarqueeSection } from './components/MarqueeSection';
 import { ProjectModal } from './components/ProjectModal';
 import { ProjectsSection } from './components/ProjectsSection';
 import { ServicesSection } from './components/ServicesSection';
-import type { ServiceItem, StyleLookItem } from './data/portfolioData';
+import { STYLE_LOOKS, type ServiceItem, type StyleLookItem } from './data/portfolioData';
 import {
   isUuid,
   loadBookings,
@@ -123,6 +123,14 @@ export default function App() {
     setBookings((prev) => prev.filter((b) => b.id !== bookingId));
   };
 
+  const displayStyles = integration.enabled
+    ? catalog?.styles ?? []
+    : STYLE_LOOKS;
+  const stylesLoading = integration.enabled && catalogLoading && !catalog;
+  const stylesError = integration.enabled
+    ? (!catalog ? catalogError : catalog.stylesError || '')
+    : '';
+
   return (
     <MotionConfig reducedMotion="user">
       <main
@@ -145,7 +153,13 @@ export default function App() {
           onRetry={() => void reloadCatalog()}
           onBookService={handleBookService}
         />
-        <ProjectsSection onSelectProject={setSelectedStyle} />
+        <ProjectsSection
+          styles={displayStyles}
+          loading={stylesLoading}
+          error={stylesError}
+          onRetry={() => void reloadCatalog()}
+          onSelectProject={setSelectedStyle}
+        />
       </main>
 
       <ProjectModal

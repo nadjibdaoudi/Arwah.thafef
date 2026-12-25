@@ -1,6 +1,10 @@
-import type { BarberProfile, ServiceItem } from '../data/portfolioData';
+import type { BarberProfile, ServiceItem, StyleLookItem } from '../data/portfolioData';
 import { SAAS_API_KEY, SAAS_API_URL, SAAS_SHOP_SLUG, saasIntegrationEnabled, saasUrl } from '../config/saas';
-import type { BookingFormInput, BookingRecord } from '../utils/bookingUtils';
+import {
+  formatPrice,
+  type BookingFormInput,
+  type BookingRecord,
+} from '../utils/bookingUtils';
 
 export interface PublicCatalog {
   shopName?: string;
@@ -8,6 +12,8 @@ export interface PublicCatalog {
   shopLogoUrl?: string;
   services: ServiceItem[];
   barbers: BarberProfile[];
+  styles: StyleLookItem[];
+  stylesError?: string;
   timeSlots: string[];
   source: 'saas' | 'local';
 }
@@ -25,7 +31,7 @@ function asArray<T = AnyRecord>(value: unknown): T[] {
   if (Array.isArray(value)) return value as T[];
   if (value && typeof value === 'object') {
     const obj = value as AnyRecord;
-    for (const key of ['data', 'items', 'results', 'services', 'barbers', 'timeSlots']) {
+    for (const key of ['data', 'items', 'results', 'services', 'barbers', 'styles', 'looks', 'timeSlots']) {
       if (Array.isArray(obj[key])) return obj[key] as T[];
     }
   }
@@ -50,6 +56,53 @@ function normalizeService(raw: AnyRecord, index: number): ServiceItem | null {
     price,
     durationMinutes: duration,
     description: String(raw.description ?? raw.details ?? '').trim() || 'Service available for online booking.',
+  };
+}
+
+function normalizeStyleLook(
+  raw: AnyRecord,
+  index: number,
+  currency?: string
+): StyleLookItem | null {
+  const name = String(raw.name ?? '').trim();
+  if (!name) return null;
+
+  // The first image is the large right-hand image in the card; the two
+  // remaining images fill the left column.
+  const mainImage = String(raw.image1Url ?? raw.image1_url ?? '').trim();
+  const detailImage1 = String(raw.image2Url ?? raw.image2_url ?? '').trim();
+  const detailImage2 = String(raw.image3Url ?? raw.image3_url ?? '').trim();
+  if (!mainImage || !detailImage1 || !detailImage2) return null;
+
+  const rawCategory = String(raw.category ?? '').trim();
+  const category =
+    rawCategory === 'Signature' || rawCategory === 'Ritual' || rawCategory === 'Grooming'
+      ? rawCategory
+      : 'Signature';
+
+  const serviceId = String(raw.serviceId ?? raw.service_id ?? '').trim();
+  const duration = toNumber(raw.serviceDuration ?? raw.service_duration, 0);
+  const hasPrice = raw.servicePrice !== undefined || raw.service_price !== undefined;
+  const price = toNumber(raw.servicePrice ?? raw.service_price, 0);
+
+  let durationLabel = '';
+  if (duration > 0) {
+    durationLabel = hasPrice
+      ? `${duration} min · ${formatPrice(price, currency)}`
+      : `${duration} min`;
+  }
+
+  return {
+    id: String(raw.id ?? `style-${index + 1}`),
+    source: 'saas',
+    number: String(raw.number ?? String(index + 1).padStart(2, '0')),
+    category,
+    name,
+    serviceId,
+    summary: String(raw.summary ?? '').trim(),
+    durationLabel,
+    col1Images: [detailImage1, detailImage2],
+    col2Image: mainImage,
   };
 }
 
@@ -109,10 +162,17 @@ export async function fetchPublicCatalog(): Promise<PublicCatalog> {
   const shop = encodeURIComponent(SAAS_SHOP_SLUG);
   const qs = `?shop=${shop}`;
 
-  const [servicesRaw, barbersRaw, slotsRaw] = await Promise.all([
+  // Gallery styles are optional: a gallery outage must not block booking.
+  const stylesPromise = fetchJson<unknown>(`/api/public/styles${qs}`).then(
+    (value) => ({ ok: true as const, value }),
+    (error) => ({ ok: false as const, error })
+  );
+
+  const [servicesRaw, barbersRaw, slotsRaw, stylesOutcome] = await Promise.all([
     fetchJson<unknown>(`/api/public/services${qs}`),
     fetchJson<unknown>(`/api/public/barbers${qs}`),
     fetchJson<unknown>(`/api/public/time-slots${qs}`),
+    stylesPromise,
   ]);
 
   const services = asArray(servicesRaw).map(normalizeService).filter(Boolean) as ServiceItem[];
@@ -137,6 +197,28 @@ export async function fetchPublicCatalog(): Promise<PublicCatalog> {
     ? String((shopMeta as AnyRecord).logo_url || (shopMeta as AnyRecord).logoUrl || '').trim()
     : '';
 
+  const stylesRoot = stylesOutcome.ok ? stylesOutcome.value : null;
+  const stylesShopMeta = stylesRoot && typeof stylesRoot === 'object'
+    ? (stylesRoot as AnyRecord).shop
+    : null;
+  const stylesCurrency = stylesShopMeta && typeof stylesShopMeta === 'object'
+    ? String((stylesShopMeta as AnyRecord).currency || '').trim()
+    : '';
+  const effectiveCurrency = stylesCurrency || shopCurrency || undefined;
+  const rawStyles = stylesOutcome.ok
+    ? asArray<AnyRecord>(
+        stylesRoot && typeof stylesRoot === 'object' && Array.isArray((stylesRoot as AnyRecord).styles)
+          ? (stylesRoot as AnyRecord).styles
+          : stylesRoot
+      )
+    : [];
+  const styles = rawStyles
+    .map((raw, index) => normalizeStyleLook(raw, index, effectiveCurrency))
+    .filter(Boolean) as StyleLookItem[];
+  const stylesError = stylesOutcome.ok
+    ? ''
+    : 'Could not load the shop style gallery right now.';
+
   const anyBarber: BarberProfile = {
     id: '',
     name: 'Any available barber',
@@ -151,6 +233,9 @@ export async function fetchPublicCatalog(): Promise<PublicCatalog> {
     shopLogoUrl: shopLogoUrl || undefined,
     services,
     barbers: [anyBarber, ...barbers.filter((barber) => barber.id !== '')],
+    // Styles come only from this shop's gallery; never fall back to shared demo looks.
+    styles,
+    stylesError: stylesError || undefined,
     // Slots must come from the shop; never invent a local grid in SaaS mode.
     timeSlots,
     source: 'saas',

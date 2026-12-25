@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { motion, useScroll, useTransform, type MotionValue } from 'motion/react';
-import { STYLE_LOOKS, type StyleLookItem } from '../data/portfolioData';
+import type { StyleLookItem } from '../data/portfolioData';
 import { calculateCardTargetScale } from '../utils/portfolioMath';
 import { FadeIn } from './FadeIn';
 import { LiveProjectButton } from './LiveProjectButton';
@@ -50,8 +50,12 @@ function StyleCard({
             <div className="flex flex-col gap-1 min-w-0">
               <div className="flex items-center gap-2 text-[#D7E2EA]/70 text-xs sm:text-sm uppercase tracking-widest font-light">
                 <span>{display.category}</span>
-                <span aria-hidden="true">·</span>
-                <span className="tabular-nums">{display.durationLabel}</span>
+                {display.durationLabel ? (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="tabular-nums">{display.durationLabel}</span>
+                  </>
+                ) : null}
               </div>
               <h3 className="text-[#D7E2EA] font-medium uppercase tracking-wide text-xl sm:text-3xl md:text-4xl leading-tight truncate">
                 {display.name}
@@ -104,10 +108,20 @@ function StyleCard({
 }
 
 interface ProjectsSectionProps {
+  styles: StyleLookItem[];
+  loading?: boolean;
+  error?: string;
+  onRetry?: () => void;
   onSelectProject: (styleLook: StyleLookItem) => void;
 }
 
-export function ProjectsSection({ onSelectProject }: ProjectsSectionProps) {
+export function ProjectsSection({
+  styles,
+  loading = false,
+  error = '',
+  onRetry,
+  onSelectProject,
+}: ProjectsSectionProps) {
   const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -132,28 +146,57 @@ export function ProjectsSection({ onSelectProject }: ProjectsSectionProps) {
         </FadeIn>
 
         <div ref={containerRef} className="relative">
-          {STYLE_LOOKS.map((styleLook, index) => {
-            const targetScale = calculateCardTargetScale(
-              index,
-              STYLE_LOOKS.length
-            );
-            const range: [number, number] = [
-              index * (1 / STYLE_LOOKS.length),
-              1,
-            ];
+          {styles.length === 0 ? (
+            <div className="py-12 text-center border-t border-[#D7E2EA]/15">
+              {loading ? (
+                <p className="text-sm uppercase tracking-widest text-[#D7E2EA]/50 animate-pulse">
+                  {t('Loading style looks…')}
+                </p>
+              ) : error ? (
+                <div className="flex flex-col items-center gap-4">
+                  <p className="text-sm text-[#D7E2EA]/70">
+                    {t('Could not load the shop style gallery right now.')}
+                  </p>
+                  {onRetry ? (
+                    <button
+                      type="button"
+                      onClick={onRetry}
+                      className="px-6 py-2.5 rounded-full border border-[#D7E2EA]/40 text-xs uppercase tracking-widest font-medium hover:bg-[#D7E2EA] hover:text-[#0C0C0C] transition-colors cursor-pointer"
+                    >
+                      {t('Try Again')}
+                    </button>
+                  ) : null}
+                </div>
+              ) : (
+                <p className="text-sm uppercase tracking-widest text-[#D7E2EA]/50">
+                  {t('No style looks are available for this shop yet.')}
+                </p>
+              )}
+            </div>
+          ) : (
+            styles.map((styleLook, index) => {
+              const targetScale = calculateCardTargetScale(
+                index,
+                styles.length
+              );
+              const range: [number, number] = [
+                index * (1 / styles.length),
+                1,
+              ];
 
-            return (
-              <StyleCard
-                key={styleLook.number}
-                styleLook={styleLook}
-                index={index}
-                progress={scrollYProgress}
-                range={range}
-                targetScale={targetScale}
-                onSelectStyle={onSelectProject}
-              />
-            );
-          })}
+              return (
+                <StyleCard
+                  key={styleLook.id || styleLook.number}
+                  styleLook={styleLook}
+                  index={index}
+                  progress={scrollYProgress}
+                  range={range}
+                  targetScale={targetScale}
+                  onSelectStyle={onSelectProject}
+                />
+              );
+            })
+          )}
         </div>
       </div>
     </section>
